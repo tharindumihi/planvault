@@ -1,0 +1,12 @@
+node_modules/
+.bun-cache/
+*.db
+*.db-wal
+*.db-shm
+audits/
+.space-build/
+.space-build-cvm/
+.harness/
+.env
+dist/
+*.log

@@ -1,0 +1,456 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+@import "@heroui/styles";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --font-display: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Neutral zinc base, aligned with HeroUI's default theme: white / zinc
+   surfaces in light mode, near-black / zinc in dark mode. On top of that
+   base sit the semantic colours, used only where they carry meaning:
+   blue = Buy now (an action marker, deliberately NOT green - green read
+   as "project healthy / running" next to a Buy now label), orange
+   #ff9f43 = Buy later / wait, red #ee5253 = Don't buy yet / stop, errors
+   and destructive actions, and green #10ac84 only where it truly means
+   progress: done / current stage, completed flow steps, savings. The
+   *-solid tokens are the exact picked hexes; the text shades and panel
+   tints are derived from them (darkened for light-mode text, the exact
+   hex as dark-mode text) so every text/background pair still clears
+   WCAG AA 4.5:1 in both modes - verified numerically.
+   --dim is zinc-600 / zinc-400 so small text clears
+   WCAG AA 4.5:1 on --bg, --surface and --surface-alt in both modes.
+   --accent is kept as a token name for the primary-action colour,
+   which is the foreground colour (HeroUI-style monochrome primary
+   buttons). */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-alt: #f4f4f5;
+  --text: #18181b;
+  --dim: #52525b;
+  --border: #e4e4e7;
+  --accent: #18181b;
+  --accent-ink: #ffffff;
+  /* Status colours: blue (buy now - an action colour, not a health
+     signal), orange #ff9f43 (buy later), red #ee5253 (don't buy yet /
+     danger), green #10ac84 (done / current / saved only). *-solid are
+     the exact hexes; the plain token is the text shade, *-bg the soft
+     panel tint, *-border the matching panel/badge border. */
+  --buy: #0057c2;
+  --buy-solid: #006fee;
+  --buy-solid-ink: #ffffff;
+  --buy-bg: #e8f2fe;
+  --buy-border: #b3d4fc;
+  --success: #0b6e54;
+  --success-solid: #10ac84;
+  --success-solid-ink: #052e22;
+  --success-bg: #ecf8f5;
+  --success-border: #b7e6da;
+  --warning: #9e5500;
+  --warning-solid: #ff9f43;
+  --warning-bg: #fff5ec;
+  --warning-border: #ffddbd;
+  --danger: #b92a2c;
+  --danger-solid: #ee5253;
+  --danger-solid-ink: #3d0a0b;
+  --danger-bg: #fef1f1;
+  --danger-border: #facbcb;
+  /* Project cards on the main page are always dark, in both colour
+     schemes - the card design the user picked is a near-black slate
+     card sitting on the page, with a cream category chip, outlined
+     pills, a blue progress / Buy now accent (the existing buy blue,
+     brightened for text on dark) and a lighter slate Next step panel.
+     These tokens are fixed values, deliberately NOT overridden in the
+     dark-mode block below. */
+  --card-bg: #16181d;
+  --card-panel: #20232b;
+  --card-border: #262a32;
+  --card-text: #f4f4f6;
+  --card-soft: #c9ccd4;
+  --card-dim: #9ba1ab;
+  --card-chip-border: #555a64;
+  --card-cream: #fbe7d2;
+  --card-cream-ink: #221a12;
+  --card-blue: #5ea9ff;
+  --card-track: #33373f;
+  /* Teal selection accent for the pipeline layout (stage grid +
+     inspector, directory tree): the reference dashboard's active-node
+     colour. --teal-solid is the exact #14b8a6, used for borders, glows
+     and dots in both modes; --teal is the text shade (darkened for
+     light mode so teal text still clears WCAG AA on the page). This is
+     a selection / inspection colour only - it never marks progress,
+     which stays the green #10ac84 family. */
+  --teal: #0e7569;
+  --teal-solid: #14b8a6;
+  --teal-bg: #e6f7f4;
+  /* Gold accent for the project page's tab bar (active tab marker
+     only), borrowed from the reference layout as a small accent on
+     the neutral zinc base - it never carries status meaning. The
+     light value is darkened so the marker and any gold text clear
+     WCAG AA on the page; dark mode uses the brighter gold. */
+  --gold: #8a5f06;
+  --gold-solid: #d9a441;
+  /* Heading colours for the always-dark info panels on the project
+     detail page (Why this project / What success looks like / Risks &
+     open questions), matched to the user's reference image: amber for
+     Why, mint for Success, salmon for Risks. Fixed values like the
+     card tokens above - the panels are dark in both colour schemes. */
+  --note-amber: #f5a94f;
+  --note-mint: #5fd0a5;
+  --note-salmon: #f0866a;
+  /* Development Stage and Operational Status text shades. The user's
+     exact hexes (#0abde3, #9b59b6, #f39c12, #0984e3, #e84393, #27ae60,
+     #e67e22, #d63031, #636e72) are used as-is for badge borders, tints
+     and all text on the always-dark project cards; these tokens are
+     the text shades for the page stamps and labels, darkened in light
+     mode and brightened in dark mode so each one still clears WCAG AA
+     4.5:1 on the page background. */
+  --stage-idea-text: #07748c;
+  --stage-research-text: #7d3c98;
+  --stage-planning-text: #9e6300;
+  --stage-building-text: #0969b8;
+  --stage-prototype-text: #c2185f;
+  --stage-operational-text: #1e8449;
+  --stage-expansion-text: #a8570c;
+  --op-active-text: #1e8449;
+  --op-on-hold-text: #9e6300;
+  --op-rejected-text: #c02b2c;
+  --op-archived-text: #596468;
+  /* Table row hover: a neutral zinc step away from the white cells. */
+  --hover: #e4e4e7;
+  --radius: 10px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-alt);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #09090b;
+    --surface: #18181b;
+    --surface-alt: #27272a;
+    --text: #fafafa;
+    --dim: #a1a1aa;
+    --border: #27272a;
+    --accent: #fafafa;
+    --accent-ink: #09090b;
+    --buy: #5ea9ff;
+    --buy-solid: #006fee;
+    --buy-solid-ink: #ffffff;
+    --buy-bg: #0d2c52;
+    --buy-border: #17548f;
+    --success: #10ac84;
+    --success-solid: #10ac84;
+    --success-solid-ink: #04241b;
+    --success-bg: #0b3228;
+    --success-border: #0c5240;
+    --warning: #ff9f43;
+    --warning-solid: #ff9f43;
+    --warning-bg: #462e17;
+    --warning-border: #774c23;
+    --danger: #ee5253;
+    --danger-solid: #ee5253;
+    --danger-solid-ink: #3d0a0b;
+    --danger-bg: #371818;
+    --danger-border: #7a2b2c;
+    --stage-idea-text: #0abde3;
+    --stage-research-text: #a86cc4;
+    --stage-planning-text: #f39c12;
+    --stage-building-text: #0984e3;
+    --stage-prototype-text: #e84393;
+    --stage-operational-text: #27ae60;
+    --stage-expansion-text: #e67e22;
+    --op-active-text: #27ae60;
+    --op-on-hold-text: #f39c12;
+    --op-rejected-text: #e55353;
+    --op-archived-text: #8a959a;
+    --teal: #2dd4bf;
+    --teal-bg: #0d2f2b;
+    --gold: #e3b959;
+    --gold-solid: #d9a441;
+    --hover: #3f3f46;
+  }
+}
+
+/* HeroUI v3's styles @apply a few utilities that only exist in Tailwind
+   v4.2+ (this artifact builds with v4.1). Define the missing ones here so
+   HeroUI's stylesheet compiles unchanged. */
+@utility wrap-break-word {
+  overflow-wrap: break-word;
+}
+
+/* HeroUI Table skin - the Table component's documented BEM classes,
+   recoloured with this app's neutral tokens so tables follow light/dark
+   mode and match the rest of the page. These rules are unlayered on
+   purpose: they must win over HeroUI's layered component styles.
+   Structure follows the HeroUI table docs: primary variant is a grey
+   tray holding a card-style body, secondary puts the header band on the
+   header cells; rows are separated by borders (no striping) and get a
+   neutral hover shade. */
+:root {
+  --focus: var(--accent);
+}
+.table-root--primary {
+  background-color: var(--surface-alt);
+  border-radius: var(--radius);
+}
+.table__header {
+  background-color: var(--surface-alt);
+  border-color: var(--border);
+}
+.table__column {
+  color: var(--dim);
+}
+/* Secondary variant puts the header band's background on the header cells
+   themselves rather than the <thead>. */
+.table-root--secondary .table__column {
+  background-color: var(--surface-alt);
+}
+.table__column::after {
+  background-color: var(--border);
+}
+.table__row {
+  border-color: var(--border);
+}
+.table__cell {
+  background-color: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+.table__footer {
+  color: var(--dim);
+}
+.table__row:hover .table__cell,
+.table__row[data-hovered="true"] .table__cell {
+  background-color: var(--hover);
+}
+/* Compact tables (equipment buckets, buy list): tighter than HeroUI's
+   default px-4 py-3 cells so they fit phone widths. Fixed layout so the
+   Item column reliably gets all the width the other columns don't claim
+   (auto layout shrinks it to its longest word and notes wrap into a tall
+   thin strip). Column widths are set per table via the header cells. */
+.hq-table .table__content {
+  table-layout: fixed;
+}
+.hq-table .table__column {
+  padding: 0.5rem 0.375rem;
+}
+.hq-table .table__cell {
+  padding: 0.625rem 0.375rem;
+}
+/* A little breathing room at the table edges: the first column (the
+   bought checkbox) and the last column (the price) sit inset from the
+   card edge instead of flush against it. */
+.hq-table .table__column:first-child,
+.hq-table .table__cell:first-child {
+  padding-left: 0.875rem;
+}
+.hq-table .table__column:last-child,
+.hq-table .table__cell:last-child {
+  padding-right: 0.875rem;
+}
+
+/* Manage table only: the Actions column (View / Edit / Delete) is
+   pinned to the right edge of the scroll area, so the buttons can
+   never be pushed off screen when the table is wider than the
+   viewport. Header and body cells keep their own band colours so
+   rows scrolling underneath do not show through, and a left border
+   marks the pinned edge. The row-hover rule above already recolours
+   .table__cell, pinned ones included. */
+.hq-manage-table .table__column:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background-color: var(--surface-alt);
+  box-shadow: -1px 0 0 var(--border);
+}
+.hq-manage-table .table__cell:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -1px 0 0 var(--border);
+}
+
+/* Manage table body cells sit tighter to their column edges than the
+   compact tables' default, which is what lets the Priority,
+   Complexity and Difficulty columns run narrower while their longest
+   dropdown values ("Critical", "Extremely high") still fit in full.
+   The first and last columns keep the wider edge inset from the
+   .hq-table rules above (higher specificity, so they still win). */
+.hq-manage-table .table__cell {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+/* Manage table scroll area and sticky headings. The scroll container
+   is the table's own scroll region in BOTH directions: its height is
+   capped to the viewport minus the app tab bar, the page heading and
+   the table footer note, so the whole table area stays on screen
+   under the sticky tab bar and the page itself barely scrolls.
+   - Horizontal: overflow is auto, so the horizontal scrollbar exists
+     ONLY when the table is genuinely wider than the area (small
+     page); when every column fits, no bar or empty track is shown.
+     When it does appear it scrolls sideways and the far columns stay
+     reachable; the pinned Actions column above keeps working because
+     it sticks inside this same container. HeroUI's default scrollbar
+     is thin and auto-hides on touch devices, which read as "no
+     scrollbar", so when a bar is needed it is styled solid here:
+     standard width in Firefox (scrollbar-width: auto) and an
+     explicit 12px bar with a solid thumb in WebKit/Blink.
+   - Vertical: the column headings stick to the top of the scroll
+     area (top: 0 inside the container, which itself sits below the
+     app tab bar, so the two never overlap). Header cells keep the
+     header band colour so rows scrolling underneath do not show
+     through, and the pinned Actions heading (last column) stacks
+     above both the other headings and the pinned body cells. */
+.hq-manage-table .table__scroll-container {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: calc(100vh - 11rem);
+  max-height: calc(100dvh - 11rem);
+  scrollbar-width: auto;
+  scrollbar-color: var(--dim) var(--surface-alt);
+}
+.hq-manage-table .table__scroll-container::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.hq-manage-table .table__scroll-container::-webkit-scrollbar-track {
+  background-color: var(--surface-alt);
+}
+.hq-manage-table .table__scroll-container::-webkit-scrollbar-thumb {
+  background-color: var(--dim);
+  border: 2px solid var(--surface-alt);
+  border-radius: 6px;
+}
+.hq-manage-table .table__column {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--surface-alt);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+.hq-manage-table .table__column:last-child {
+  z-index: 3;
+}
+
+/* Manage table coloured dropdowns: the select carries the value's
+   colour only as its text colour (set inline). The native open list
+   would inherit that colour for every option, so pin the options back
+   to the normal page text on the normal surface - the control and its
+   list stay neutral, only the closed value's text is coloured. */
+.hq-value-select option {
+  color: var(--text);
+  background-color: var(--surface);
+}
+
+/* Phone tap targets: at least 44px tall/wide (WCAG / platform HIG
+   minimum). Checkboxes and radios are excluded here; they carry their
+   own 24px box inside a 44px label hit area in the markup. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.75rem;
+  }
+  .font-display {
+    font-family: var(--font-display);
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Compact controls: the section tab bar (Projects / Actions / Buy list /
+   Knowledge) and the list/board view toggle opt out of the 44px
+   tap-target floor above so the header stack stays slim, as asked. They
+   keep even padding and stay easy to tap at about 34px tall. Utilities
+   sit in a later cascade layer than the base rule, so this wins. */
+@utility hq-compact {
+  min-height: 2.125rem;
+}
+
+/* Inline click-to-copy values in knowledge text opt out of the tap-target
+   floor entirely: they sit inside a line of prose and must not stretch
+   the line height. */
+@utility hq-inline {
+  min-height: 0;
+}
+
+/* Visible keyboard focus everywhere: a 2px accent ring, offset so it
+   never merges with the control's own border. Unlayered on purpose so it
+   beats layered component styles that would otherwise hide it. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Stage cards: when a stage expands, its body eases in instead of
+   snapping open, so the roadmap feels alive without distracting motion.
+   The current stage's "you are here" dot pulses via Tailwind's
+   animate-ping in the markup; both are stilled for reduced motion. */
+@keyframes hq-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.stage-body-in {
+  animation: hq-stage-in 240ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-body-in {
+    animation: none;
+  }
+}
+
+/* Pipeline layout (project roadmap grid + inspector, after the
+   reference dashboard): stage cards lift slightly on hover and the
+   selected card carries the teal border + soft glow; the inspector
+   panel eases in when the selection changes. Stilled for reduced
+   motion. */
+.pipeline-card {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
+}
+.pipeline-card:hover {
+  transform: translateY(-2px);
+}
+.pipeline-card.is-selected {
+  border-color: var(--teal-solid);
+  box-shadow: 0 0 0 1px var(--teal-solid), 0 8px 24px -6px rgba(20, 184, 166, 0.18);
+}
+.inspector-in {
+  animation: hq-stage-in 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-card {
+    transition: none;
+  }
+  .pipeline-card:hover {
+    transform: none;
+  }
+  .inspector-in {
+    animation: none;
+  }
+}

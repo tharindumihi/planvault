@@ -1,0 +1,1225 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Table } from "@heroui/react";
+import { ArrowRight, ChevronDown, ChevronRight, ExternalLink, Flame, Pause, TriangleAlert, Users } from "lucide-react";
+import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
+import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
+import type { Actions } from "../../server/src/actions";
+import { api, type ApiResponse } from "./api";
+import { KbView } from "./KbView";
+import { ManageView } from "./ManageView";
+import { ProjectDetail } from "./ProjectDetail";
+import { ProjectForm } from "./forms";
+import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, smallGhostBtn, type TableSort } from "./ui";
+
+const FIELDS = actionFields<typeof Actions>();
+
+type Tab = "projects" | "actions" | "buy" | "kb" | "manage";
+
+// Sort tiebreak for the project list: furthest-developed first.
+const STATUS_ORDER: Record<string, number> = {
+  operational: 0,
+  expansion: 1,
+  prototype: 2,
+  building: 3,
+  planning: 4,
+  research: 5,
+  idea: 6,
+};
+
+export function App() {
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<Tab>("projects");
+  const [projectId, setProjectId] = useState<number | null>(null);
+  const [kbFocus, setKbFocus] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [opStatusFilter, setOpStatusFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"priority" | "progress" | "deadline" | "name" | "updated" | "extracted">("priority");
+  const [viewMode, setViewMode] = useState<"list" | "board">("list");
+  const [projectForm, setProjectForm] = useState(false);
+  const [buySort, setBuySort] = useState<TableSort | null>(null);
+  // Buy list view state: a project dropdown filter ("" = all projects),
+  // a free-text search over the items, and per-project expand/collapse
+  // overrides (no entry = expanded, so the list opens fully grouped).
+  const [buyProjectFilter, setBuyProjectFilter] = useState("");
+  const [buyQuery, setBuyQuery] = useState("");
+  const [buyOpen, setBuyOpen] = useState<Record<number, boolean>>({});
+
+  const overview = useQuery({
+    queryKey: ["overview"],
+    queryFn: () => api.getOverview({}),
+  });
+
+  const searching = query.trim().length >= 2;
+  const search = useQuery({
+    queryKey: ["search", query.trim()],
+    queryFn: () => api.search({ query: query.trim() }),
+    enabled: searching,
+  });
+
+  const markBought = useMutation({
+    mutationFn: (equipmentId: number) =>
+      api.updateEquipment({ id: equipmentId, bought: true }),
+    onSuccess: () => void queryClient.invalidateQueries(),
+  });
+
+  const openProject = (id: number) => {
+    setProjectId(id);
+    setTab("projects");
+  };
+  const openKb = (id: number) => {
+    setKbFocus(id);
+    setProjectId(null);
+    setTab("kb");
+  };
+
+  const PRIORITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+  const projects = [...(overview.data?.projects ?? [])].sort((a, b) => {
+    if (sortBy === "priority") return (PRIORITY_ORDER[a.priority] ?? 2) - (PRIORITY_ORDER[b.priority] ?? 2) || (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
+    if (sortBy === "progress") return b.progressPercent - a.progressPercent;
+    if (sortBy === "updated") return b.updatedAt.localeCompare(a.updatedAt);
+    if (sortBy === "extracted") return (b.lastExtractedAt ?? "").localeCompare(a.lastExtractedAt ?? "");
+    if (sortBy === "name") return a.name.localeCompare(b.name);
+    if (sortBy === "deadline") return (a.targetDate || "9999") .localeCompare(b.targetDate || "9999");
+    return a.id - b.id;
+  });
+  const categories = overview.data?.categories ?? [];
+  const displayedProjects = projects.filter((p) => {
+    if (categoryFilter && p.category !== categoryFilter) return false;
+    if (statusFilter && p.status !== statusFilter) return false;
+    if (opStatusFilter && p.operationalStatus !== opStatusFilter) return false;
+    return true;
+  });
+  const projectOptions = (overview.data?.projects ?? []).map((p) => ({
+    id: p.id,
+    name: p.name,
+  }));
+  const blockedCount = projects.filter(
+    (p) => p.blockedBy && !isClosedProject(p),
+  ).length;
+  const overdueCount = projects.filter(
+    (p) => p.targetDate && isOverdue(p.targetDate) && !isClosedProject(p),
+  ).length;
+
+  const tabBtn = (t: Tab, label: string) => (
+    <button
+      key={t}
+      type="button"
+      aria-pressed={tab === t && projectId === null}
+      className={`hq-compact flex-1 rounded-full px-3 py-1 font-display text-[13px] font-bold tracking-tight ${
+        tab === t && projectId === null
+          ? "bg-[var(--text)] text-[var(--bg)]"
+          : "text-[var(--dim)]"
+      }`}
+      onClick={() => {
+        setTab(t);
+        setProjectId(null);
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)]">
+      <SafeAreaTopScrim backgroundColor="var(--bg)" />
+      <main className="w-full px-4 pb-10 sm:px-6 lg:px-8">
+        {/* Tab bar: STICKY at the top so Projects / Actions / Buy list /
+            Knowledge stay reachable while scrolling. The search bar sits
+            BELOW it in normal flow and scrolls away with the page. */}
+        <nav
+          aria-label="Sections"
+          className="sticky top-0 z-40 -mx-4 bg-[var(--bg)] px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+        >
+          <div className="flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5">
+            {tabBtn("projects", "Projects")}
+            {tabBtn("actions", "Actions")}
+            {tabBtn("buy", "Buy list")}
+            {tabBtn("kb", "Knowledge")}
+            {tabBtn("manage", "Manage")}
+          </div>
+        </nav>
+        {tab === "projects" && projectId === null && (
+          <input
+            className={`${inputCls} mt-1.5`}
+            type="search"
+            {...FIELDS.search.query}
+            aria-label="Search projects, stages, equipment and knowledge"
+            placeholder="Search everything - a project, a stage, a piece of gear…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+
+        {projectId !== null ? (
+          <ProjectDetail
+            projectId={projectId}
+            onBack={() => setProjectId(null)}
+            onOpenKb={openKb}
+            projects={projectOptions}
+          />
+        ) : tab === "kb" ? (
+          <KbView projects={projectOptions} focusId={kbFocus} onOpenProject={openProject} />
+        ) : tab === "actions" ? (
+          <section>
+            <SectionTitle>Next actions - all projects</SectionTitle>
+            {overview.isPending && <p className="text-sm text-[var(--dim)]">Loading…</p>}
+            {overview.data && (() => {
+              const actionable = projects.filter((p) => !isClosedProject(p));
+              const blocked = actionable.filter((p) => p.blockedBy);
+              const overdue = actionable.filter((p) => p.targetDate && isOverdue(p.targetDate));
+              const withNext = actionable.filter((p) => p.nextAction);
+              const withoutNext = actionable.filter((p) => !p.nextAction);
+              const row = "block w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left";
+              return (
+                <div className="space-y-5">
+                  <p className="max-w-[75ch] text-sm text-[var(--dim)]">
+                    One list to follow along: what each project needs next, what&apos;s blocked,
+                    and what&apos;s past its target date. Tap a row to open the project.
+                  </p>
+                  {blocked.length > 0 && (
+                    <div>
+                      <h3 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
+                        <Pause size={14} strokeWidth={2.5} aria-hidden="true" /> Blocked / waiting on · {blocked.length}
+                      </h3>
+                      <div className="space-y-2">
+                        {blocked.map((p) => (
+                          <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
+                            <span className="font-semibold text-[var(--text)]">{p.name}</span>
+                            <span className="block text-sm text-[var(--text)]">Waiting on: {p.blockedBy}</span>
+                            {p.nextAction && <span className="block text-xs text-[var(--dim)]">Next: {p.nextAction}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {overdue.length > 0 && (
+                    <div>
+                      <h3 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
+                        <TriangleAlert size={14} strokeWidth={2.5} aria-hidden="true" /> Past target date · {overdue.length}
+                      </h3>
+                      <div className="space-y-2">
+                        {overdue.map((p) => (
+                          <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
+                            <span className="font-semibold text-[var(--text)]">{p.name}</span>
+                            <span className="block text-sm font-semibold text-[var(--text)]">Target was {formatDateLabel(p.targetDate)}</span>
+                            {p.nextAction && <span className="block text-xs text-[var(--dim)]">Next: {p.nextAction}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+                      Next actions · {withNext.length}
+                    </h3>
+                    {withNext.length === 0 ? (
+                      <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+                        No next actions set yet. Open a project and set its one next step - it
+                        will show up here.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {withNext.map((p) => (
+                          <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
+                            <span className="flex items-start justify-between gap-2">
+                              <span className="font-semibold text-[var(--text)]">{p.name}</span>
+                              <PriorityBadge priority={p.priority} />
+                            </span>
+                            <span className="mt-0.5 block text-sm font-medium text-[var(--text)]">{p.nextAction}</span>
+                            <span className="mt-0.5 block text-xs text-[var(--dim)]">
+                              {p.currentStageTitle ? `Stage ${p.currentStageNumber} · ${p.currentStageTitle} · ` : ""}{p.progressPercent}% done
+                              {p.blockedBy ? " · blocked" : ""}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {withoutNext.length > 0 && (
+                    <div>
+                      <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+                        No next action set · {withoutNext.length}
+                      </h3>
+                      <div className="space-y-2">
+                        {withoutNext.map((p) => (
+                          <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
+                            <span className="font-semibold text-[var(--text)]">{p.name}</span>
+                            <span className="block text-xs text-[var(--dim)]">Open it and set the one next step.</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+        ) : tab === "buy" ? (
+          <section>
+            <SectionTitle>Buy now - by project</SectionTitle>
+            {overview.isPending && <p className="text-sm text-[var(--dim)]">Loading…</p>}
+            {overview.data && (overview.data.totalBuyNowSpent > 0 || overview.data.totalBuyNowRemaining > 0) && (
+              <div className="mb-4">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="tnum font-display text-lg font-extrabold text-[var(--text)]">{money(overview.data.totalBuyNowSpent)}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Already spent on Buy Now gear</p>
+                  </div>
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="tnum font-display text-lg font-extrabold text-[var(--text)]">{money(overview.data.totalBuyNowRemaining)}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Still to spend</p>
+                  </div>
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="tnum font-display text-lg font-extrabold text-[var(--text)]">{money(overview.data.totalBudget)}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Total budget, all projects</p>
+                  </div>
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="tnum font-display text-lg font-extrabold text-[var(--success)]">{money(overview.data.totalSpent)}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Total spent so far, all buckets</p>
+                  </div>
+                </div>
+                <div className="mt-2">
+                  <ProgressBar
+                    percent={Math.round((overview.data.totalBuyNowSpent / Math.max(1, overview.data.totalBuyNowSpent + overview.data.totalBuyNowRemaining)) * 100)}
+                    label="Buy Now list bought"
+                  />
+                </div>
+              </div>
+            )}
+            {overview.data && overview.data.combinedBuyNow.length === 0 && (
+              <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+                Nothing waiting to be bought. When a project stage has gear in its
+                &ldquo;Buy now&rdquo; bucket, it lands here - one shopping list for
+                everything.
+              </p>
+            )}
+            {overview.data && overview.data.combinedBuyNow.length > 0 && (() => {
+              const data = overview.data;
+              if (!data) return null;
+              const allItems = data.combinedBuyNow;
+              const q = buyQuery.trim().toLowerCase();
+              const itemMatches = (item: (typeof allItems)[number]) =>
+                q.length === 0 ||
+                [item.name, item.note, item.supplier, item.stageTitle, item.projectName]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(q);
+              // One expandable group per project, in the projects' own
+              // order, each carrying its own items and subtotal.
+              const groups = data.projects
+                .map((p) => ({
+                  project: p,
+                  items: allItems.filter((i) => i.projectId === p.id),
+                }))
+                .filter((g) => g.items.length > 0);
+              const visibleGroups = groups
+                .filter(
+                  (g) => buyProjectFilter === "" || g.project.id === Number(buyProjectFilter),
+                )
+                .map((g) => ({ ...g, items: g.items.filter(itemMatches) }))
+                .filter((g) => g.items.length > 0);
+              const visibleCount = visibleGroups.reduce((a, g) => a + g.items.length, 0);
+              const visibleTotal = visibleGroups.reduce(
+                (a, g) => a + g.items.reduce((x, i) => x + (i.cost ?? 0) * i.quantity, 0),
+                0,
+              );
+              const filtering = q.length > 0 || buyProjectFilter !== "";
+              return (
+                <>
+                  <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_240px]">
+                    <input
+                      className={inputCls}
+                      type="search"
+                      aria-label="Search the buy list"
+                      placeholder="Search items - a name, supplier or stage…"
+                      value={buyQuery}
+                      onChange={(e) => setBuyQuery(e.target.value)}
+                    />
+                    <span>
+                      <label className="sr-only" htmlFor="buy-project-filter">
+                        Show the buy list for one project
+                      </label>
+                      <select
+                        id="buy-project-filter"
+                        className={inputCls}
+                        value={buyProjectFilter}
+                        onChange={(e) => setBuyProjectFilter(e.target.value)}
+                      >
+                        <option value="">All projects</option>
+                        {groups.map((g) => (
+                          <option key={g.project.id} value={g.project.id}>
+                            {g.project.name} ({g.items.length} item{g.items.length === 1 ? "" : "s"})
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                  </div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1 text-sm text-[var(--dim)]">
+                      {filtering ? (
+                        <>
+                          Showing{" "}
+                          <span className="tnum font-bold text-[var(--text)]">{visibleCount}</span>{" "}
+                          of {allItems.length} items ·{" "}
+                          <span className="tnum font-bold text-[var(--text)]">{money(visibleTotal)}</span>{" "}
+                          still to spend
+                        </>
+                      ) : (
+                        <>
+                          Total still to spend:{" "}
+                          <span className="tnum font-bold text-[var(--text)]">
+                            {money(data.totalBuyNowRemaining)}
+                          </span>{" "}
+                          across {allItems.length} item{allItems.length === 1 ? "" : "s"},
+                          grouped by project. Tap a project to collapse or expand its list.
+                        </>
+                      )}
+                    </p>
+                    {groups.length > 1 && buyProjectFilter === "" && q.length === 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className={smallGhostBtn}
+                          onClick={() => setBuyOpen({})}
+                        >
+                          Expand all
+                        </button>
+                        <button
+                          type="button"
+                          className={smallGhostBtn}
+                          onClick={() =>
+                            setBuyOpen(Object.fromEntries(groups.map((g) => [g.project.id, false])))
+                          }
+                        >
+                          Collapse all
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {visibleGroups.length === 0 ? (
+                    <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+                      No items match. Clear the search or choose &ldquo;All projects&rdquo; to
+                      see the whole list.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {visibleGroups.map((g) => {
+                        // While searching, matching groups stay open so
+                        // the hits are visible; otherwise the saved
+                        // expand/collapse choice (default: open) rules.
+                        const open = q.length > 0 ? true : (buyOpen[g.project.id] ?? true);
+                        const groupTotal = g.items.reduce(
+                          (a, i) => a + (i.cost ?? 0) * i.quantity,
+                          0,
+                        );
+                        return (
+                          <div
+                            key={g.project.id}
+                            className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]"
+                          >
+                            <div className="flex items-center gap-1 bg-[var(--surface-alt)] pr-2">
+                              <button
+                                type="button"
+                                aria-expanded={open}
+                                aria-label={`${open ? "Collapse" : "Expand"} the buy list for ${g.project.name}`}
+                                className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left"
+                                onClick={() => {
+                                  if (q.length === 0) {
+                                    setBuyOpen((prev) => ({ ...prev, [g.project.id]: !open }));
+                                  }
+                                }}
+                              >
+                                {open ? (
+                                  <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                                ) : (
+                                  <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                                )}
+                                <span className="min-w-0">
+                                  <span className="block truncate font-display text-base font-bold tracking-tight text-[var(--text)]">
+                                    {g.project.name}
+                                  </span>
+                                  <span className="tnum block text-xs text-[var(--dim)]">
+                                    {g.items.length} item{g.items.length === 1 ? "" : "s"} ·{" "}
+                                    {money(groupTotal)} still to spend
+                                  </span>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className={smallGhostBtn}
+                                onClick={() => openProject(g.project.id)}
+                              >
+                                Open project
+                              </button>
+                            </div>
+                            {open && (
+                              <Table className="hq-table">
+                                <Table.ScrollContainer>
+                                  <Table.Content
+                                    aria-label={`Buy now items for ${g.project.name}`}
+                                    sortDescriptor={buySort ?? undefined}
+                                    onSortChange={(d) =>
+                                      setBuySort({ column: String(d.column), direction: d.direction })
+                                    }
+                                  >
+                                    <Table.Header>
+                                      <Table.Column id="bought" className="w-12">
+                                        <span className="sr-only">Bought</span>
+                                      </Table.Column>
+                                      <Table.Column id="item" isRowHeader allowsSorting>
+                                        {({ sortDirection }) => (
+                                          <SortHeaderLabel sortDirection={sortDirection}>Item</SortHeaderLabel>
+                                        )}
+                                      </Table.Column>
+                                      <Table.Column id="price" allowsSorting className="w-24 text-right">
+                                        {({ sortDirection }) => (
+                                          <SortHeaderLabel sortDirection={sortDirection} align="right">
+                                            Price
+                                          </SortHeaderLabel>
+                                        )}
+                                      </Table.Column>
+                                    </Table.Header>
+                                    <Table.Body>
+                                      {applySort(g.items, buySort, (item, column) =>
+                                        column === "price"
+                                          ? item.cost != null
+                                            ? item.cost * item.quantity
+                                            : null
+                                          : item.name.toLowerCase(),
+                                      ).map((item) => (
+                                        <Table.Row key={item.equipmentId} id={item.equipmentId}>
+                                          <Table.Cell>
+                                            <label className="flex min-h-11 min-w-11 cursor-pointer items-center">
+                                              <input
+                                                type="checkbox"
+                                                aria-label={`Mark ${item.name} as bought`}
+                                                className="h-6 w-6 accent-[var(--buy-solid)]"
+                                                checked={false}
+                                                onChange={() => markBought.mutate(item.equipmentId)}
+                                              />
+                                            </label>
+                                          </Table.Cell>
+                                          <Table.Cell>
+                                            <span className="font-medium break-words text-[var(--text)]">
+                                              {item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                                            </span>
+                                            {item.note && (
+                                              <span className="block text-xs break-words text-[var(--dim)]">{item.note}</span>
+                                            )}
+                                            {(item.supplier || item.link) && (
+                                              <span className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--dim)]">
+                                                {item.supplier && <span>{item.supplier}</span>}
+                                                {item.link && (
+                                                  <a href={item.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-[var(--text)] underline underline-offset-2">
+                                                    View product <ExternalLink size={12} aria-hidden="true" />
+                                                  </a>
+                                                )}
+                                              </span>
+                                            )}
+                                            <button
+                                              type="button"
+                                              className="mt-0.5 block text-xs font-semibold text-[var(--text)] underline underline-offset-2"
+                                              onClick={() => openProject(item.projectId)}
+                                            >
+                                              Stage: {item.stageTitle}
+                                            </button>
+                                          </Table.Cell>
+                                          <Table.Cell className="text-right">
+                                            <span className="tnum font-medium whitespace-nowrap text-[var(--text)]">
+                                              {money(item.cost != null ? item.cost * item.quantity : null)}
+                                            </span>
+                                          </Table.Cell>
+                                        </Table.Row>
+                                      ))}
+                                    </Table.Body>
+                                  </Table.Content>
+                                </Table.ScrollContainer>
+                                <Table.Footer>
+                                  <span className="text-xs">
+                                    Tick an item once you&apos;ve bought it - it leaves this list and shows
+                                    as bought on its project. Tap Item or Price to sort.
+                                  </span>
+                                </Table.Footer>
+                              </Table>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+            {overview.data && (overview.data.combinedBuyLater.length > 0 || overview.data.combinedDontBuyYet.length > 0) && (
+              <div className="mt-8 space-y-6">
+                {(
+                  [
+                    { key: "later", title: "Buy later", items: overview.data.combinedBuyLater, total: overview.data.totalBuyLaterRemaining, hint: "Wanted, but not yet - it waits for its stage or a better moment." },
+                    { key: "dont", title: "Don't buy yet", items: overview.data.combinedDontBuyYet, total: overview.data.totalDontBuyYetRemaining, hint: "Parked on purpose - buying it now would be a mistake." },
+                  ] as const
+                ).map((bucket) =>
+                  bucket.items.length === 0 ? null : (
+                    <div key={bucket.key}>
+                      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="font-display text-base font-bold tracking-tight text-[var(--text)]">
+                          {bucket.title} · <span className="tnum">{money(bucket.total)}</span>
+                        </h3>
+                        <p className="text-xs text-[var(--dim)]">{bucket.hint}</p>
+                      </div>
+                      <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+                        {bucket.items.map((item) => (
+                          <div key={item.equipmentId} className="flex items-baseline gap-3 px-3 py-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium break-words text-[var(--text)]">
+                                {item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                              </p>
+                              <button
+                                type="button"
+                                className="text-xs font-semibold text-[var(--dim)] underline underline-offset-2"
+                                onClick={() => openProject(item.projectId)}
+                              >
+                                {item.projectName} - {item.stageTitle}
+                              </button>
+                              {item.note && <p className="text-xs break-words text-[var(--dim)]">{item.note}</p>}
+                            </div>
+                            <span className="tnum text-sm font-medium whitespace-nowrap text-[var(--text)]">
+                              {money(item.cost != null ? item.cost * item.quantity : null)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ),
+                )}
+              </div>
+            )}
+          </section>
+        ) : tab === "manage" ? (
+          <ManageView
+            projects={overview.data?.projects ?? []}
+            loading={overview.isPending}
+            onOpenProject={openProject}
+          />
+        ) : searching ? (
+          <SearchResults
+            query={query.trim()}
+            loading={search.isPending}
+            data={search.data}
+            onOpenProject={openProject}
+            onOpenKb={openKb}
+          />
+        ) : (
+          <section>
+            <SectionTitle
+              right={
+                <span className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <button type="button" className={ghostBtn} onClick={() => setProjectForm(true)}>
+                    + Add project
+                  </button>
+                  {/* List / Board toggle, as in the user's reference:
+                      a borderless segmented pill beside Add project -
+                      no outline line around it, no row of its own. */}
+                  <span className="flex gap-1" role="group" aria-label="Project view">
+                    {(["list", "board"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={viewMode === m}
+                        className={`hq-compact rounded-full px-3.5 py-1 text-[13px] font-semibold whitespace-nowrap ${viewMode === m ? "bg-[var(--text)] text-[var(--bg)]" : "text-[var(--dim)]"}`}
+                        onClick={() => setViewMode(m)}
+                      >
+                        {m === "list" ? "List view" : "Board by stage"}
+                      </button>
+                    ))}
+                  </span>
+                </span>
+              }
+            >
+              Projects
+            </SectionTitle>
+
+            {overview.isPending && <p className="text-sm text-[var(--dim)]">Loading…</p>}
+            {overview.error && (
+              <p className="text-sm font-semibold text-[var(--text)]">
+                Couldn&apos;t load your projects. Pull to retry in a moment.
+              </p>
+            )}
+            {overview.data && projects.length === 0 && (
+              <div className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-5 text-center">
+                <p className="font-display text-lg font-bold text-[var(--text)]">
+                  No projects filed yet
+                </p>
+                <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--dim)]">
+                  Add your first project - the idea in one line, who it&apos;s for, and its
+                  first stage. Stages, checklists, gear and decisions build up from there.
+                </p>
+                <button
+                  type="button"
+                  className={`${primaryBtn} mt-4`}
+                  onClick={() => setProjectForm(true)}
+                >
+                  + Add your first project
+                </button>
+              </div>
+            )}
+
+            {overview.data && projects.length > 0 && (
+              <>
+                {/* At-a-glance dashboard */}
+                <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="font-display text-3xl font-extrabold text-[var(--text)]">{overview.data.activeCount}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Active projects</p>
+                  </div>
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="font-display text-3xl font-extrabold text-[var(--text)]">{projects.length}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Total projects · {overview.data.kbCount} knowledge</p>
+                  </div>
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="tnum font-display text-xl font-extrabold text-[var(--text)]">{money(overview.data.totalSpent)}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Spent so far{overview.data.totalBudget > 0 ? ` of ${money(overview.data.totalBudget)} budget` : ""}</p>
+                  </div>
+                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
+                    <p className="tnum font-display text-xl font-extrabold text-[var(--text)]">{money(overview.data.totalBuyNowRemaining)}</p>
+                    <p className="text-xs font-medium text-[var(--dim)]">Still to buy now</p>
+                  </div>
+                </div>
+                {overview.data.totalBudget > 0 && (
+                  <div className="mb-4">
+                    <ProgressBar percent={overview.data.totalBudget > 0 ? Math.round((overview.data.totalSpent / overview.data.totalBudget) * 100) : 0} label="Overall budget used" />
+                  </div>
+                )}
+                {(blockedCount > 0 || overdueCount > 0) && (
+                  <button
+                    type="button"
+                    className="mb-4 block w-full rounded-[var(--radius)] border border-[var(--text)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm font-semibold text-[var(--text)]"
+                    onClick={() => setTab("actions")}
+                  >
+                    Needs attention:{" "}
+                    {blockedCount > 0 && <>{blockedCount} blocked</>}
+                    {blockedCount > 0 && overdueCount > 0 && " · "}
+                    {overdueCount > 0 && <>{overdueCount} past target date</>}
+                    {" "}- see Actions →
+                  </button>
+                )}
+                {/* Filters + sort - one row: development stage,
+                    operational status, category, sort */}
+                <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <label className="sr-only" htmlFor="status-filter">Filter projects by development stage</label>
+                  <select id="status-filter" className={inputCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                    <option value="">All stages</option>
+                    <option value="idea">Idea</option>
+                    <option value="research">Research</option>
+                    <option value="planning">Planning</option>
+                    <option value="building">Building</option>
+                    <option value="prototype">Prototype</option>
+                    <option value="operational">Operational</option>
+                    <option value="expansion">Expansion</option>
+                  </select>
+                  <label className="sr-only" htmlFor="op-status-filter">Filter projects by operational status</label>
+                  <select id="op-status-filter" className={inputCls} value={opStatusFilter} onChange={(e) => setOpStatusFilter(e.target.value)}>
+                    <option value="">All operational</option>
+                    <option value="active">Active</option>
+                    <option value="on_hold">On Hold</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                  <label className="sr-only" htmlFor="category-filter">Filter projects by category</label>
+                  <select id="category-filter" className={inputCls} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                    <option value="">All categories</option>
+                    {categories.map((c) => (<option key={c} value={c}>{c}</option>))}
+                  </select>
+                  <label className="sr-only" htmlFor="sort-by">Sort projects</label>
+                  <select id="sort-by" className={inputCls} value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+                    <option value="priority">Sort: Priority</option>
+                    <option value="progress">Sort: Progress</option>
+                    <option value="deadline">Sort: Deadline</option>
+                    <option value="updated">Sort: Recently updated</option>
+                    <option value="extracted">Sort: Recently extracted</option>
+                    <option value="name">Sort: Name</option>
+                  </select>
+                </div>
+                {displayedProjects.length === 0 ? (
+                  <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+                    No projects match these filters. Clear a filter to see more.
+                  </p>
+                ) : viewMode === "board" ? (
+                  <BoardView projects={displayedProjects} onOpenProject={openProject} />
+                ) : (
+                <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {displayedProjects.map((p) => (
+                    <article
+                      key={p.id}
+                      className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[0_1px_2px_rgba(0,0,0,0.25),0_8px_24px_rgba(0,0,0,0.18)] transition-shadow duration-200 hover:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_14px_36px_rgba(0,0,0,0.28)]"
+                    >
+                      <button
+                        type="button"
+                        className="flex flex-1 flex-col p-5 text-left sm:p-6"
+                        onClick={() => openProject(p.id)}
+                      >
+                        <span className="flex items-start justify-between gap-3">
+                          <span className="font-display text-2xl font-extrabold leading-tight tracking-tight text-[var(--card-text)]">
+                            {p.name}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2 pt-1.5">
+                            <CardStageChip status={p.status} />
+                            <CardOpStatusChip status={p.operationalStatus} />
+                          </span>
+                        </span>
+                        {p.idea && (
+                          <span className="mt-3 block text-sm leading-relaxed text-[var(--card-soft)]">{p.idea}</span>
+                        )}
+                        <span className="mt-6 flex items-start gap-4">
+                          <span className="tnum font-display text-[44px] font-extrabold leading-[0.9] tracking-tight text-[var(--card-text)]">
+                            {p.progressPercent}
+                            <span className="text-2xl">%</span>
+                          </span>
+                          <span className="min-w-0 flex-1 pt-2.5">
+                            <span
+                              className="block h-2 w-full overflow-hidden rounded-full bg-[var(--card-track)]"
+                              role="progressbar"
+                              aria-valuenow={Math.max(0, Math.min(100, p.progressPercent))}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-label="Progress"
+                            >
+                              <span
+                                className="block h-full rounded-full bg-[var(--card-blue)] transition-all"
+                                style={{ width: `${Math.max(0, Math.min(100, p.progressPercent))}%`, minWidth: p.progressPercent > 0 ? undefined : 10 }}
+                              />
+                            </span>
+                            <span className="mt-2.5 block text-[13px] text-[var(--card-dim)]">
+                              {p.stagesDone}/{p.stageCount} stages · {p.checklistDone}/{p.checklistTotal} steps done
+                            </span>
+                          </span>
+                        </span>
+                        {(p.category || p.targetDate || p.priority) && (
+                          <span className="mt-5 flex flex-wrap items-center gap-2">
+                            {p.category && (
+                              <span className="rounded-full bg-[var(--card-cream)] px-3.5 py-1.5 text-[13px] font-bold text-[var(--card-cream-ink)]">
+                                {p.category}
+                              </span>
+                            )}
+                            <CardPriorityPill priority={p.priority} />
+                            {p.targetDate && (
+                              <span className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${isOverdue(p.targetDate) && !isClosedProject(p) ? "border-[#8a3436] bg-[#3a1d1d] text-[#ff9a9b]" : "border-[var(--card-chip-border)] text-[var(--card-text)]"}`}>
+                                {isOverdue(p.targetDate) && !isClosedProject(p) && <TriangleAlert size={13} aria-hidden="true" />}
+                                {isOverdue(p.targetDate) && !isClosedProject(p) ? "Overdue · " : "Target · "}{formatDateLabel(p.targetDate)}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {p.audience && (
+                          <span className="mt-3.5 flex items-center gap-2 text-[13px]">
+                            <Users size={15} className="shrink-0 text-[var(--card-dim)]" aria-hidden="true" />
+                            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--card-dim)]">For</span>
+                            <span className="font-semibold text-[var(--card-text)]">{p.audience}</span>
+                          </span>
+                        )}
+                        {(p.budget != null || p.totalSpent > 0) && (
+                          <span className="tnum mt-4 block text-[13px] text-[var(--card-dim)]">
+                            Spent {money(p.totalSpent)}{p.budget != null ? ` of ${money(p.budget)} budget` : ""}{p.totalEquipmentCost > 0 ? ` · Total gear ${money(p.totalEquipmentCost)}` : ""}
+                          </span>
+                        )}
+                        {(p.complexity || p.difficulty || p.mvpTime) && (
+                          <span className="mt-2 block text-[13px] text-[var(--card-dim)]">
+                            {p.complexity && (
+                              <>
+                                Complexity:{" "}
+                                <span style={{ color: levelCardColor(p.complexity) }}>{p.complexity}</span>
+                              </>
+                            )}
+                            {p.complexity && (p.difficulty || p.mvpTime) ? " - " : null}
+                            {p.difficulty && (
+                              <>
+                                Difficulty:{" "}
+                                <span style={{ color: levelCardColor(p.difficulty) }}>{p.difficulty}</span>
+                              </>
+                            )}
+                            {p.difficulty && p.mvpTime ? " - " : null}
+                            {p.mvpTime && <>MVP: {p.mvpTime}</>}
+                          </span>
+                        )}
+                        <span className="mt-4 block text-sm text-[var(--card-soft)]">
+                          Current stage:{" "}
+                          <span className="font-bold text-[var(--card-text)]">
+                            {p.currentStageTitle
+                              ? `${p.currentStageNumber} · ${p.currentStageTitle}`
+                              : p.stageCount === 0
+                                ? "no stages yet"
+                                : "not set"}
+                          </span>
+                        </span>
+                        {p.nextAction && (
+                          <span className="relative mt-5 block overflow-hidden rounded-xl bg-[var(--card-panel)] py-4 pl-6 pr-4">
+                            <span className="absolute bottom-3 left-0 top-3 w-[5px] rounded-full bg-[var(--card-blue)]" aria-hidden="true" />
+                            <span className="block text-xs font-bold uppercase tracking-[0.14em] text-[var(--card-dim)]">
+                              Next step
+                            </span>
+                            <span className="mt-1 block text-sm font-semibold leading-snug text-[var(--card-text)]">
+                              {p.nextAction}
+                            </span>
+                          </span>
+                        )}
+                        {p.blockedBy && (
+                          <span className="relative mt-3 block overflow-hidden rounded-xl bg-[#2a1b1c] py-4 pl-6 pr-4 text-[var(--card-text)]">
+                            <span className="absolute bottom-3 left-0 top-3 w-[5px] rounded-full bg-[#ee5253]" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.14em] text-[#ff9a9b]">
+                              <Pause size={12} strokeWidth={2.5} aria-hidden="true" /> Blocked
+                            </span>
+                            <span className="mt-1 block text-sm">{p.blockedBy}</span>
+                          </span>
+                        )}
+                        <span className="mt-auto block pt-6">
+                          <span className="mb-3 block text-[13px] text-[var(--card-dim)]">
+                            {p.lastExtractedAt
+                              ? <>Last extracted · <span className="font-semibold text-[var(--card-soft)]">{formatDateTimeLabel(p.lastExtractedAt)}</span></>
+                              : "Last extracted · not recorded yet"}
+                          </span>
+                          <span className="flex items-center justify-between gap-2 border-t border-[var(--card-border)] pt-4">
+                            {p.buyNowCount > 0 ? (
+                              <span className="tnum text-[13px] text-[var(--card-dim)]">
+                                <span className="font-bold text-[var(--card-blue)]">● Buy now:</span> {p.buyNowCount} item{p.buyNowCount === 1 ? "" : "s"} ·{" "}
+                                <span className="font-bold text-[var(--card-text)]">
+                                  {money(p.buyNowRemaining)}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-[13px] text-[var(--card-dim)]">Nothing waiting to buy</span>
+                            )}
+                            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-extrabold text-[var(--card-text)]">
+                              Open <ArrowRight size={16} aria-hidden="true" />
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    </article>
+                  ))}
+                </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {projectForm && (
+          <ProjectForm
+            onClose={() => setProjectForm(false)}
+            onSaved={(id) => {
+              setProjectForm(false);
+              openProject(id);
+            }}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+type ProjectSummary = ApiResponse<typeof api, "getOverview">["projects"][number];
+
+// Chips for the always-dark project cards. The card's top line shows
+// two values only, no field labels: the Development Stage value, then
+// the Operational Status value right after it, each as an outlined
+// chip in its own exact colour (the hex is the text, border and tint
+// source - the cards are dark in both colour schemes, so the hexes
+// read directly). The priority is a filled grey pill, now sitting on
+// the category line below the progress bar. StatusStamp /
+// OpStatusStamp / PriorityBadge, used by the detail view, carry the
+// same colours.
+function CardStageChip({ status }: { status: string }) {
+  const s = DEV_STAGE_META[status] ?? DEV_STAGE_META.idea!;
+  return (
+    <span
+      className="inline-block rounded-lg border px-2.5 py-1 font-display text-xs font-extrabold tracking-wide"
+      style={{ color: s.hex, borderColor: s.hex, backgroundColor: `${s.hex}1f` }}
+    >
+      {s.label}
+    </span>
+  );
+}
+
+function CardOpStatusChip({ status }: { status: string }) {
+  const s = OP_STATUS_META[status] ?? OP_STATUS_META.active!;
+  return (
+    <span
+      className="inline-block rounded-lg border px-2.5 py-1 font-display text-xs font-extrabold tracking-wide"
+      style={{ color: s.hex, borderColor: s.hex, backgroundColor: `${s.hex}1f` }}
+    >
+      {s.label}
+    </span>
+  );
+}
+
+function CardPriorityPill({ priority }: { priority: string }) {
+  const map: Record<string, { text: string; cls: string }> = {
+    low: { text: "Low", cls: "bg-[#26292f] text-[#9ba1ab]" },
+    medium: { text: "Medium", cls: "bg-[#3d4149] text-[#ececf0]" },
+    high: { text: "High", cls: "bg-[#e4e4e7] text-[#17191f]" },
+    critical: { text: "Critical", cls: "bg-[#ee5253] text-[#ffffff]" },
+  };
+  const s = map[priority] ?? map.medium!;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-bold ${s.cls}`}>
+      {priority === "critical" && <Flame size={12} strokeWidth={2.5} aria-hidden="true" />}
+      {s.text}
+    </span>
+  );
+}
+
+// The board groups projects by Development Stage, one column per
+// stage, each headed in the stage's own colour.
+const BOARD_COLUMNS: { status: string; label: string }[] = [
+  { status: "idea", label: "Idea" },
+  { status: "research", label: "Research" },
+  { status: "planning", label: "Planning" },
+  { status: "building", label: "Building" },
+  { status: "prototype", label: "Prototype" },
+  { status: "operational", label: "Operational" },
+  { status: "expansion", label: "Expansion" },
+];
+
+function BoardView({
+  projects,
+  onOpenProject,
+}: {
+  projects: ProjectSummary[];
+  onOpenProject: (id: number) => void;
+}) {
+  return (
+    <div className="flex gap-3 overflow-x-auto pb-2">
+      {BOARD_COLUMNS.map((col) => {
+        const items = projects.filter((p) => p.status === col.status);
+        return (
+          <div key={col.status} className="w-56 shrink-0 sm:w-60">
+            <p className="mb-2 flex items-center justify-between font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+              <span style={{ color: DEV_STAGE_META[col.status]?.text }}>{col.label}</span>
+              <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-xs font-bold text-[var(--text)]">
+                {items.length}
+              </span>
+            </p>
+            <div className="space-y-2">
+              {items.length === 0 && (
+                <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-3 text-xs text-[var(--dim)]">
+                  Nothing here.
+                </p>
+              )}
+              {items.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="block w-full rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.25),0_8px_24px_rgba(0,0,0,0.18)] transition-shadow duration-200 hover:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_14px_36px_rgba(0,0,0,0.28)]"
+                  onClick={() => onOpenProject(p.id)}
+                >
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="font-display text-base font-extrabold tracking-tight text-[var(--card-text)]">
+                      {p.name}
+                    </span>
+                    <CardPriorityPill priority={p.priority} />
+                  </span>
+                  <span
+                    className="mt-1.5 block text-xs font-bold"
+                    style={{ color: (OP_STATUS_META[p.operationalStatus] ?? OP_STATUS_META.active!).hex }}
+                  >
+                    {opStatusLabel(p.operationalStatus)}
+                  </span>
+                  {p.currentStageTitle && (
+                    <span className="mt-1 block text-xs text-[var(--card-dim)]">
+                      Stage {p.currentStageNumber} · {p.currentStageTitle}
+                    </span>
+                  )}
+                  <span className="mt-2.5 block h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-track)]">
+                    <span
+                      className="block h-full rounded-full bg-[var(--card-blue)] transition-all"
+                      style={{ width: `${Math.max(0, Math.min(100, p.progressPercent))}%`, minWidth: p.progressPercent > 0 ? undefined : 8 }}
+                    />
+                  </span>
+                  {p.nextAction && (
+                    <span className="mt-2 block text-xs text-[var(--card-soft)]">
+                      <span className="font-semibold text-[var(--card-dim)]">Next: </span>
+                      {p.nextAction}
+                    </span>
+                  )}
+                  {p.blockedBy && (
+                    <span className="mt-2 flex items-center gap-1 rounded bg-[#2a1b1c] px-2 py-1 text-xs font-semibold text-[#ff9a9b]">
+                      <Pause size={12} strokeWidth={2.5} aria-hidden="true" /> {p.blockedBy}
+                    </span>
+                  )}
+                  {p.buyNowCount > 0 && (
+                    <span className="tnum mt-2 block text-xs text-[var(--card-dim)]">
+                      <span className="font-bold text-[var(--card-blue)]">● Buy now:</span> {money(p.buyNowRemaining)}
+                    </span>
+                  )}
+                  {(p.complexity || p.difficulty || p.mvpTime) && (
+                    <span className="mt-2 block text-xs text-[var(--card-dim)]">
+                      {p.complexity && (
+                        <>
+                          Complexity:{" "}
+                          <span style={{ color: levelCardColor(p.complexity) }}>{p.complexity}</span>
+                        </>
+                      )}
+                      {p.complexity && (p.difficulty || p.mvpTime) ? " - " : null}
+                      {p.difficulty && (
+                        <>
+                          Difficulty:{" "}
+                          <span style={{ color: levelCardColor(p.difficulty) }}>{p.difficulty}</span>
+                        </>
+                      )}
+                      {p.difficulty && p.mvpTime ? " - " : null}
+                      {p.mvpTime && <>MVP: {p.mvpTime}</>}
+                    </span>
+                  )}
+                  <span className="mt-2 block text-xs text-[var(--card-dim)]">
+                    {p.lastExtractedAt
+                      ? `Last extracted · ${formatDateTimeLabel(p.lastExtractedAt)}`
+                      : "Last extracted · not recorded yet"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SearchResults({
+  query,
+  loading,
+  data,
+  onOpenProject,
+  onOpenKb,
+}: {
+  query: string;
+  loading: boolean;
+  data: Awaited<ReturnType<typeof api.search>> | undefined;
+  onOpenProject: (id: number) => void;
+  onOpenKb: (id: number) => void;
+}) {
+  if (loading) return <p className="py-6 text-sm text-[var(--dim)]">Searching…</p>;
+  if (!data) return null;
+  const total =
+    data.projects.length +
+    data.stages.length +
+    data.equipment.length +
+    data.decisions.length +
+    data.kb.length;
+  if (total === 0) {
+    return (
+      <p className="py-6 text-sm text-[var(--dim)]">
+        Nothing matches &ldquo;{query}&rdquo; yet - not in projects, stages, equipment,
+        decisions or the knowledge base.
+      </p>
+    );
+  }
+  const row =
+    "block w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left";
+  return (
+    <div className="space-y-5 pt-2">
+      <p className="text-sm text-[var(--dim)]">
+        {total} match{total === 1 ? "" : "es"} for &ldquo;{query}&rdquo;
+      </p>
+      {data.projects.length > 0 && (
+        <div>
+          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+            Projects
+          </h3>
+          <div className="space-y-2">
+            {data.projects.map((p) => (
+              <button key={p.id} type="button" className={row} onClick={() => onOpenProject(p.id)}>
+                <span className="font-semibold text-[var(--text)]">{p.name}</span>
+                <span className="block text-xs text-[var(--dim)]">matched in {p.matchedIn}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {data.stages.length > 0 && (
+        <div>
+          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+            Stages
+          </h3>
+          <div className="space-y-2">
+            {data.stages.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className={row}
+                onClick={() => onOpenProject(s.projectId)}
+              >
+                <span className="font-semibold text-[var(--text)]">{s.title}</span>
+                <span className="block text-xs text-[var(--dim)]">
+                  in {s.projectName} · matched in {s.matchedIn}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {data.equipment.length > 0 && (
+        <div>
+          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+            Equipment
+          </h3>
+          <div className="space-y-2">
+            {data.equipment.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                className={row}
+                onClick={() => onOpenProject(e.projectId)}
+              >
+                <span className="font-semibold text-[var(--text)]">{e.name}</span>
+                <span className="block text-xs text-[var(--dim)]">
+                  {e.projectName} · {e.stageTitle}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {data.decisions.length > 0 && (
+        <div>
+          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+            Decisions
+          </h3>
+          <div className="space-y-2">
+            {data.decisions.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                className={row}
+                onClick={() => onOpenProject(d.projectId)}
+              >
+                <span className="text-[var(--text)]">{d.text}</span>
+                <span className="block text-xs text-[var(--dim)]">in {d.projectName}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {data.kb.length > 0 && (
+        <div>
+          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+            Knowledge base
+          </h3>
+          <div className="space-y-2">
+            {data.kb.map((k) => (
+              <button key={k.id} type="button" className={row} onClick={() => onOpenKb(k.id)}>
+                <span className="font-semibold text-[var(--text)]">{k.title}</span>
+                <span className="block text-xs text-[var(--dim)]">matched in {k.matchedIn}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <button type="button" className={ghostBtn} onClick={() => window.scrollTo({ top: 0 })}>
+        Back to top
+      </button>
+    </div>
+  );
+}
