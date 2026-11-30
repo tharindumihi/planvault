@@ -16,9 +16,9 @@
         }
       } catch (e) {}
     </script>
-    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
-         lives outside the space's routes and fails auth. -->
-    <link rel="icon" href="data:," />
+    <!-- Vault-dial favicon (client/favicon.svg, copied into dist by the
+         build and served by the standalone server at /favicon.svg). -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>PlanVault</title>
     <script src="./src/main.tsx" type="module"></script>
   </head>
