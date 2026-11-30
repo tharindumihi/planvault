@@ -112,6 +112,10 @@ The **Import** tab in the app files a complete project from a single JSON object
 
 If your AI client supports MCP (Claude Desktop, Claude Code, Cursor and similar), it can skip the copy-paste step and work with PlanVault directly: one tool per action, over a local stdio server, with all data staying on your machine. Setup and client configuration examples are in [docs/MCP.md](docs/MCP.md).
 
+## Roadmap
+
+Where PlanVault is heading, including the attachments and resources design planned for v0.2.0, is in [ROADMAP.md](ROADMAP.md).
+
 ## Contributing
 
 Bug reports, feature ideas and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md).
