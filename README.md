@@ -56,7 +56,7 @@ All screenshots show the dummy sample projects the app seeds on first run.
 
 ## Status: early preview
 
-PlanVault is an **early preview**. It started life inside the Muse artifact runtime and now runs standalone on your own machine: the small slice of the runtime SDK the app uses is vendored in `vendor/space-sdk/`, and a local Bun server (`server/src/standalone.ts`) serves the app and its actions. The interface and data model may still change between releases.
+PlanVault is an early preview under active development. It runs fully on your own machine - a local Bun server and a SQLite database, no account, no cloud. The interface and data model may still change between releases, so keep a copy of your `planvault.db` before upgrading.
 
 The database is created from the SQL migrations in `drizzle/`. On first run the app seeds a few dummy sample projects so you can see how it works:
 
