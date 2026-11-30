@@ -1,10 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#18181b"/>
-  <circle cx="32" cy="32" r="18.5" fill="none" stroke="#f4f4f5" stroke-width="6"/>
-  <g stroke="#f4f4f5" stroke-width="5" stroke-linecap="round">
-    <line x1="32" y1="17" x2="32" y2="27.5"/>
-    <line x1="32" y1="17" x2="32" y2="27.5" transform="rotate(120 32 32)"/>
-    <line x1="32" y1="17" x2="32" y2="27.5" transform="rotate(240 32 32)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0%" stop-color="#26282e"/>
+      <stop offset="100%" stop-color="#1b1c20"/>
+    </radialGradient>
+    <linearGradient id="gradBowl" x1="0" y1="0" x2="1" y2="0.55">
+      <stop offset="0" stop-color="#cf2ee6"/>
+      <stop offset="0.3" stop-color="#a855f7"/>
+      <stop offset="0.55" stop-color="#6366f1"/>
+      <stop offset="0.8" stop-color="#2f9df6"/>
+      <stop offset="1" stop-color="#1fd6ee"/>
+    </linearGradient>
+    <linearGradient id="gradStem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b2fd6"/>
+      <stop offset="0.55" stop-color="#c026d3"/>
+      <stop offset="1" stop-color="#e052e8"/>
+    </linearGradient>
+    <linearGradient id="gradLeg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f9df6"/>
+      <stop offset="1" stop-color="#17e0e8"/>
+    </linearGradient>
+    <clipPath id="stemClip">
+      <path d="M300,412 Q300,385 327,385 H400 V732 L300,638 Z"/>
+    </clipPath>
+    <clipPath id="legClip">
+      <path d="M425,578 Q425,545 458,545 L508,598 V732 Q508,770 467,770 Q425,770 425,732 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="1000" rx="200" fill="url(#bg)"/>
+
+  <!-- fold wedge behind the bowl arm -->
+  <path d="M400,392 L462,462 L400,500 Z" fill="#7e22ce"/>
+
+  <!-- bowl of the P -->
+  <path fill="url(#gradBowl)" d="M350,235 H590 C695,235 762,318 762,410 C762,495 705,568 618,582 L540,588 L430,494 L434,468 H560 C615,468 648,442 648,410 C648,378 615,350 560,350 H350 A57.5,57.5 0 0 1 350,235 Z"/>
+
+  <!-- fold wedge over the bowl arm joint -->
+  <path d="M400,392 L466,464 L400,502 Z" fill="#6d28d9" opacity="0.92"/>
+
+  <!-- stem -->
+  <path d="M300,412 Q300,385 327,385 H400 V732 L300,638 Z" fill="url(#gradStem)"/>
+  <g clip-path="url(#stemClip)">
+    <rect x="352" y="385" width="48" height="347" fill="#ffffff" opacity="0.14"/>
   </g>
-  <circle cx="32" cy="32" r="5" fill="#006fee"/>
+
+
+  <!-- leg -->
+  <path d="M425,578 Q425,545 458,545 L508,598 V732 Q508,770 467,770 Q425,770 425,732 Z" fill="url(#gradLeg)"/>
+  <g clip-path="url(#legClip)">
+    <rect x="464" y="545" width="44" height="225" fill="#ffffff" opacity="0.14"/>
+  </g>
 </svg>
