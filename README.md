@@ -15,6 +15,7 @@ PlanVault is an open-source personal project dashboard for organising many proje
 - Complexity, Difficulty and MVP time estimates per project
 - Full-text search across projects, stages, equipment, decisions and knowledge entries
 - An Import page that files a complete project from one JSON object, with a copy-paste prompt that turns any AI chat's planning conversation into that JSON
+- An MCP server that exposes every action as a tool, so MCP-capable AI clients (Claude Desktop, Claude Code, Cursor) can file and update projects directly
 
 ## Status: early preview
 
@@ -61,6 +62,7 @@ Other scripts:
 ```sh
 bun run build       # build the client and server bundles only
 bun run typecheck   # type-check the client and server
+bun run mcp         # run the MCP server over stdio (for AI clients, see docs/MCP.md)
 ```
 
 The client lives in `client/src/`, the server actions in `server/src/actions.ts`, and the data model in `server/src/schema.ts`.
@@ -68,6 +70,10 @@ The client lives in `client/src/`, the server actions in `server/src/actions.ts`
 ## Importing projects
 
 The **Import** tab in the app files a complete project from a single JSON object. The workflow: plan the project in any AI chat, paste the prompt shown on the Import page into that chat, and paste the JSON it answers with into PlanVault. The full format, the prompt verbatim, and the rules (one project per import, no invented values) are documented in [docs/IMPORT.md](docs/IMPORT.md).
+
+## Connecting an AI client (MCP)
+
+If your AI client supports MCP (Claude Desktop, Claude Code, Cursor and similar), it can skip the copy-paste step and work with PlanVault directly: one tool per action, over a local stdio server, with all data staying on your machine. Setup and client configuration examples are in [docs/MCP.md](docs/MCP.md).
 
 ## Licence
 

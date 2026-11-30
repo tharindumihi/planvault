@@ -9,12 +9,14 @@
     "build:server": "cd server && bun build ./src/actions.ts --target=bun --outfile=./dist/actions.js",
     "build:client": "bun ./client/build.mjs",
     "start": "bun run build && bun server/src/standalone.ts",
-    "serve": "bun server/src/standalone.ts"
+    "serve": "bun server/src/standalone.ts",
+    "mcp": "bun server/src/mcp.ts"
   },
   "dependencies": {
     "@hatch/space-sdk": "file:./vendor/space-sdk",
     "@heroui/react": "^3.2.8",
     "@heroui/styles": "^3.2.8",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tanstack/react-query": "5.100.10",
     "drizzle-orm": "0.45.2",
     "lucide-react": "^1.83.0",
