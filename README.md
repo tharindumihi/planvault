@@ -1,4 +1,6 @@
-# PlanVault
+<h1 align="center">PlanVault</h1>
+
+<img width="2752" height="1536" alt="prodcut1" src="https://github.com/user-attachments/assets/eb69f336-b2d9-46f5-ba4d-0c88d391900c" />
 
 PlanVault is an open-source personal project dashboard for organising many projects in one place. It was designed for people who plan projects in AI chats and need one durable home for the details that would otherwise stay scattered across conversations.
 
