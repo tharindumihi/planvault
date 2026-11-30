@@ -62,8 +62,13 @@ Project fields:
   - "checklist" (array of strings): the concrete steps of this stage, in order.
 - "decisions" (array of strings): decisions the user actually made in this conversation, one per string, in the user's own meaning. Do not include suggestions the user did not accept.
 - "kbIds" (array of numbers): leave this out. It only links knowledge entries that already exist in my PlanVault, and you cannot know their ids.
+- "kb" (array): NEW knowledge-base entries to create and link to this project. Reusable knowledge from this conversation belongs here - rules, prices, how-to steps and reference facts that will matter again - rather than buried in "notes". Each entry is an object:
+  - "title" (string, required): a clear title for the entry.
+  - "body" (string): the full content of the entry, in plain language, written so it still makes sense months later without this conversation.
+  - "stageIndexes" (array of numbers): the 0-based indexes into "stages" of the stages this entry is reading for; those stages will list it in their "Read for this stage" list. Leave it out if the entry applies to the whole project.
+  Only include knowledge that actually came up in this conversation. Never invent facts to fill an entry. If there is no reusable knowledge, leave "kb" out.
 
-Length limits: "name" under 200 characters; "idea" and "nextAction" under 500 characters; dates under 20 characters; other project text fields under 2000 characters ("risks", "lockedDecisions" and "quirks" under 3000); stage titles under 200 characters and stage text under 3000 characters; equipment names under 200 characters; each checklist item under 300 characters; each decision under 1000 characters.
+Length limits: "name" under 200 characters; "idea" and "nextAction" under 500 characters; dates under 20 characters; other project text fields under 2000 characters ("risks", "lockedDecisions" and "quirks" under 3000); stage titles under 200 characters and stage text under 3000 characters; equipment names under 200 characters; each checklist item under 300 characters; each decision under 1000 characters; knowledge entry titles under 200 characters and bodies under 10000 characters.
 
 Now output the JSON object for the project in this conversation.`;
 
@@ -182,6 +187,13 @@ export const EXAMPLE_IMPORT = {
   decisions: [
     "Events run on Saturday mornings, once a month",
     "Repairs are free - a donation jar covers coffee and consumables",
+  ],
+  kb: [
+    {
+      title: "Repair cafe ground rules",
+      body: "Visitors fix their own items with a volunteer working beside them - nobody drops an item off and leaves. Repairs that need certification (gas appliances, mains wiring) are turned away kindly, for safety. Every item is counted on the tally sheet, repaired or not, before the visitor leaves.",
+      stageIndexes: [1],
+    },
   ],
 };
 

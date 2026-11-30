@@ -1560,7 +1560,7 @@ export const Actions = {
 
   importProject: defineAction({
     description:
-      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions and knowledge-base links. Used when filing an extracted chat summary.",
+      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import. Used when filing an extracted chat summary.",
     request: z.object({
       name: z.string().trim().min(1).max(200),
       idea: z.string().max(500).default(""),
@@ -1622,6 +1622,19 @@ export const Actions = {
         .default([]),
       decisions: z.array(z.string().trim().min(1).max(1000)).default([]),
       kbIds: z.array(z.number().int().positive()).default([]),
+      // New knowledge-base entries to create with this import. Each one is
+      // linked to the new project, and `stageIndexes` additionally puts it
+      // on the "Read for this stage" list of those stages (0-based indexes
+      // into this import's own `stages` array).
+      kb: z
+        .array(
+          z.object({
+            title: z.string().trim().min(1).max(200),
+            body: z.string().max(10000).default(""),
+            stageIndexes: z.array(z.number().int().min(0)).default([]),
+          }),
+        )
+        .default([]),
     }),
     response: idResponse,
     async handler(ctx, args) {
@@ -1639,6 +1652,21 @@ export const Actions = {
         if (unknownIds.length > 0) {
           throw new Error(
             `Unknown knowledge-base ids in kbIds: ${unknownIds.join(", ")}. Remove them, or create those knowledge entries first.`,
+          );
+        }
+      }
+      // Same idea for the new knowledge entries: a stageIndexes entry can
+      // only point at a stage this import itself creates, and a bad index
+      // is rejected before anything is written.
+      for (const entry of args.kb) {
+        const badIndexes = entry.stageIndexes.filter(
+          (idx) => idx >= args.stages.length,
+        );
+        if (badIndexes.length > 0) {
+          throw new Error(
+            args.stages.length > 0
+              ? `Knowledge entry "${entry.title}" has stageIndexes [${badIndexes.join(", ")}], but the import has ${args.stages.length} stage(s), so the usable indexes are 0 to ${args.stages.length - 1}. Fix stageIndexes to point at stages in this import.`
+              : `Knowledge entry "${entry.title}" has stageIndexes [${badIndexes.join(", ")}], but the import has no stages. Remove stageIndexes, or add the stages it belongs to.`,
           );
         }
       }
@@ -1675,9 +1703,13 @@ export const Actions = {
       if (!project) throw new Error("Could not create the project.");
 
       let currentStageId: number | null = null;
+      const stageIds: (number | null)[] = [];
       for (let i = 0; i < args.stages.length; i++) {
         const stage = args.stages[i];
-        if (!stage) continue;
+        if (!stage) {
+          stageIds.push(null);
+          continue;
+        }
         const isCurrent =
           args.currentStageIndex === i || stage.status === "current";
         const stageResult = await db
@@ -1696,6 +1728,7 @@ export const Actions = {
           })
           .returning({ id: schema.stages.id });
         const stageRow = stageResult[0];
+        stageIds.push(stageRow?.id ?? null);
         if (!stageRow) continue;
         if (isCurrent && currentStageId === null) currentStageId = stageRow.id;
         const statements: BatchItem<"sqlite">[] = [];
@@ -1725,6 +1758,19 @@ export const Actions = {
         if (first) await db.batch([first, ...rest]);
       }
 
+      // Create the import's own knowledge entries (the same insert the
+      // createKb action uses), then link them in the tail batch below.
+      const newKbIds: number[] = [];
+      for (const entry of args.kb) {
+        const kbResult = await db
+          .insert(schema.kbEntries)
+          .values({ title: entry.title, body: entry.body })
+          .returning({ id: schema.kbEntries.id });
+        const kbRow = kbResult[0];
+        if (!kbRow) throw new Error("Could not create a knowledge entry.");
+        newKbIds.push(kbRow.id);
+      }
+
       const tail: BatchItem<"sqlite">[] = [];
       for (const text of args.decisions) {
         tail.push(db.insert(schema.decisions).values({ projectId: project.id, text }));
@@ -1734,6 +1780,22 @@ export const Actions = {
           db.insert(schema.kbProjectLinks).values({ kbId, projectId: project.id }),
         );
       }
+      args.kb.forEach((entry, i) => {
+        const kbId = newKbIds[i];
+        if (kbId == null) return;
+        tail.push(
+          db.insert(schema.kbProjectLinks).values({ kbId, projectId: project.id }),
+        );
+        // Stage reading lists can only point at entries linked to the
+        // stage's project - the project link just queued above is exactly
+        // that, so the stage links are safe to add in the same batch.
+        for (const idx of new Set(entry.stageIndexes)) {
+          const stageId = stageIds[idx];
+          if (stageId != null) {
+            tail.push(db.insert(schema.kbStageLinks).values({ kbId, stageId }));
+          }
+        }
+      });
       if (currentStageId !== null) {
         tail.push(
           db

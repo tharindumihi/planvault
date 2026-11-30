@@ -3,8 +3,8 @@
 PlanVault is built for people who plan projects in AI chats. The Import
 page is the door between the two: you plan in a chat, and the chat hands
 back one JSON object that PlanVault files as a complete project - details,
-stages, checklists, equipment, decisions and knowledge links - in a single
-step.
+stages, checklists, equipment, decisions, new knowledge entries and links
+to existing ones - in a single step.
 
 ## How it works
 
@@ -90,8 +90,13 @@ Project fields:
   - "checklist" (array of strings): the concrete steps of this stage, in order.
 - "decisions" (array of strings): decisions the user actually made in this conversation, one per string, in the user's own meaning. Do not include suggestions the user did not accept.
 - "kbIds" (array of numbers): leave this out. It only links knowledge entries that already exist in my PlanVault, and you cannot know their ids.
+- "kb" (array): NEW knowledge-base entries to create and link to this project. Reusable knowledge from this conversation belongs here - rules, prices, how-to steps and reference facts that will matter again - rather than buried in "notes". Each entry is an object:
+  - "title" (string, required): a clear title for the entry.
+  - "body" (string): the full content of the entry, in plain language, written so it still makes sense months later without this conversation.
+  - "stageIndexes" (array of numbers): the 0-based indexes into "stages" of the stages this entry is reading for; those stages will list it in their "Read for this stage" list. Leave it out if the entry applies to the whole project.
+  Only include knowledge that actually came up in this conversation. Never invent facts to fill an entry. If there is no reusable knowledge, leave "kb" out.
 
-Length limits: "name" under 200 characters; "idea" and "nextAction" under 500 characters; dates under 20 characters; other project text fields under 2000 characters ("risks", "lockedDecisions" and "quirks" under 3000); stage titles under 200 characters and stage text under 3000 characters; equipment names under 200 characters; each checklist item under 300 characters; each decision under 1000 characters.
+Length limits: "name" under 200 characters; "idea" and "nextAction" under 500 characters; dates under 20 characters; other project text fields under 2000 characters ("risks", "lockedDecisions" and "quirks" under 3000); stage titles under 200 characters and stage text under 3000 characters; equipment names under 200 characters; each checklist item under 300 characters; each decision under 1000 characters; knowledge entry titles under 200 characters and bodies under 10000 characters.
 
 Now output the JSON object for the project in this conversation.
 ```
@@ -130,6 +135,7 @@ server schema, and all lengths below are maximums in characters.
 | `stages` | array | `[]` | - | Stage objects, in plan order. See below. |
 | `decisions` | array of strings | `[]` | 1000 each | Decisions the user actually made. |
 | `kbIds` | array of numbers | `[]` | - | Ids of knowledge entries that already exist in this PlanVault, to link to the new project. Unknown ids are rejected with an error. |
+| `kb` | array | `[]` | - | New knowledge entries to create and link to the new project. See "Knowledge entries" below. Can be combined with `kbIds`. |
 
 ### Enums
 
@@ -173,6 +179,20 @@ required.
 | `supplier` | string | `""` | 200 | Where to buy it. |
 | `link` | string | `""` | 1000 | A product link. |
 | `quantity` | number | `1` | 9999 | Whole number, at least 1. |
+
+### Knowledge entries
+
+Each entry in the `kb` array creates a **new** knowledge-base entry and
+links it to the imported project. Imports never check whether an entry
+with the same title already exists: importing the same JSON twice creates
+two copies of each `kb` entry (just as it creates two projects). To link
+an entry that already exists instead of creating a copy, use `kbIds`.
+
+| Field | Type | Default | Max | Notes |
+| --- | --- | --- | --- | --- |
+| `title` | string | required | 200 | The entry's title. |
+| `body` | string | `""` | 10000 | The full content of the entry. |
+| `stageIndexes` | array of numbers | `[]` | - | 0-based indexes into this import's `stages`. The entry is added to those stages' "Read for this stage" lists, on top of the project link every `kb` entry gets. An index that does not match a stage in the import is rejected with an error, before anything is created. |
 
 ### Optional bookkeeping fields
 
@@ -219,7 +239,14 @@ page):
       "checklist": ["Buy the tool kits and safety gear", "Run the event and count repaired items"]
     }
   ],
-  "decisions": ["Events run on Saturday mornings, once a month"]
+  "decisions": ["Events run on Saturday mornings, once a month"],
+  "kb": [
+    {
+      "title": "Repair cafe ground rules",
+      "body": "Visitors fix their own items with a volunteer working beside them - nobody drops an item off and leaves. Repairs that need certification (gas appliances, mains wiring) are turned away kindly, for safety.",
+      "stageIndexes": [1]
+    }
+  ]
 }
 ```
 
@@ -239,3 +266,6 @@ the fix is usually a one-word change. The most common causes:
   (`"cost": 120`), or with a currency symbol or thousands separators.
 - Text longer than the field maximums above.
 - A `kbIds` entry that does not match an existing knowledge entry.
+- A `kb` entry whose `stageIndexes` points past the end of the `stages`
+  list (indexes are 0-based, so with 3 stages the usable indexes are 0, 1
+  and 2).
