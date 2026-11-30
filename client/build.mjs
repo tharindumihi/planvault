@@ -1,12 +1,21 @@
 // Client bundle for the space.
 //
 // Bundling is owned by the SDK so every space produces an identical
-// production-mode React bundle. See @hatch/space-sdk/build for the
+// production-mode React bundle. See vendor/space-sdk/build.ts for the
 // canonical Bun.build() configuration (entrypoint, outdir, NODE_ENV
 // define, asset naming, tailwind plugin).
+//
+// The build helper is imported from the vendored source by relative
+// path, NOT via the "@hatch/space-sdk/build" specifier: Bun installs
+// the file: dependency as a copy under node_modules, and that copy is
+// only refreshed by `bun install`. A build that reads the helper
+// through node_modules silently uses whatever SDK version was current
+// at the last install - which is how a bundle once shipped referencing
+// the __PLANVAULT_VERSION__ define that the stale helper never set,
+// blanking the app. The vendored source in this repo is always current.
 
 import { copyFile, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { buildClient } from "@hatch/space-sdk/build";
+import { buildClient } from "../vendor/space-sdk/build.ts";
 
 await buildClient();
 

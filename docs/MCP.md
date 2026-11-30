@@ -77,6 +77,71 @@ the full path to the bun executable as the `command` value.
 claude mcp add planvault -- bun run /absolute/path/to/planvault/server/src/mcp.ts
 ```
 
+### Codex (app and CLI)
+
+Codex runs on your own machine, so it can start the local stdio server
+directly, exactly like Claude Code. (ChatGPT on the web cannot do this:
+it runs on OpenAI's servers and cannot reach programs on your computer
+at all. If you plan in ChatGPT, use the [Import page](IMPORT.md)
+instead - or do the filing from Codex.) The Codex app, the Codex CLI
+and the IDE extension all share one configuration file:
+`%USERPROFILE%\.codex\config.toml` on Windows, `~/.codex/config.toml`
+elsewhere. A server added there is user-level, so it is available in
+every project you open, not just one folder.
+
+The recommended setup is one terminal command:
+
+```sh
+codex mcp add planvault -- bun run "C:\path\to\planvault\server\src\mcp.ts"
+```
+
+(Replace the path with the real absolute path of your clone.) Check it
+landed:
+
+```sh
+codex mcp list
+```
+
+`planvault` should appear in the list as enabled.
+
+Some versions of the Codex app also offer MCP server management under
+Settings; if it is not there in yours, nothing is lost - the terminal
+command above writes the same config. You can also edit `config.toml`
+by hand and add:
+
+```toml
+[mcp_servers.planvault]
+command = "bun"
+args = ["run", "C:\\path\\to\\planvault\\server\\src\\mcp.ts"]
+```
+
+Note the doubled backslashes in the path - TOML requires them in a
+regular quoted string.
+
+After adding the server, fully close and reopen Codex, then start a
+**new** thread in a local project and test with:
+
+> Call the planvault tool named getOverview and show me exactly what it returns.
+
+You should get your projects back as JSON (the four dummy projects on a
+fresh database).
+
+Troubleshooting, from real setups:
+
+- **The planvault tools do not appear in a thread.** The thread was
+  started before the server was added, or it is a cloud task (cloud
+  tasks run on OpenAI's machines and never see local tools). Restart
+  the app and start a new thread in a local project.
+- **Codex cannot find `bun`.** GUI apps do not always inherit the PATH
+  your terminal has, especially just after installing Bun. Remove the
+  server and re-add it with Bun's full path as the command:
+  `codex mcp remove planvault`, then
+  `codex mcp add planvault -- "C:\Users\<name>\.bun\bin\bun.exe" run "C:\path\to\planvault\server\src\mcp.ts"`.
+- **The server fails with "Cannot find module
+  @modelcontextprotocol/sdk".** The installed dependencies predate the
+  MCP server. Run `bun install` in the planvault folder, then restart
+  Codex.
+
 ## Tools
 
 The server exposes one tool per PlanVault action, named after the action.
