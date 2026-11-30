@@ -72,24 +72,36 @@
   --danger-solid-ink: #3d0a0b;
   --danger-bg: #fef1f1;
   --danger-border: #facbcb;
-  /* Project cards on the main page are always dark, in both colour
-     schemes - the card design the user picked is a near-black slate
-     card sitting on the page, with a cream category chip, outlined
-     pills, a blue progress / Buy now accent (the existing buy blue,
-     brightened for text on dark) and a lighter slate Next step panel.
-     These tokens are fixed values, deliberately NOT overridden in the
-     dark-mode block below. */
-  --card-bg: #16181d;
-  --card-panel: #20232b;
-  --card-border: #262a32;
-  --card-text: #f4f4f6;
-  --card-soft: #c9ccd4;
-  --card-dim: #9ba1ab;
-  --card-chip-border: #555a64;
+  /* Project cards (home grid, board columns, and the card-style
+     panels that share these tokens) follow the colour scheme like
+     every other surface: in light mode they use the neutral zinc
+     page tokens (white surface, zinc borders, dark text), and in
+     dark mode they keep the near-black slate card design - slate
+     panel, cream category chip, outlined pills, and the buy blue
+     brightened for text on dark. Only the neutral surface / text /
+     border tokens flip; the semantic accents (stage and status
+     hexes, priority, progress, buy colours) are the same in both
+     modes. --card-cream is a filled accent chip, identical in both
+     modes. The dark values live in the dark-mode block below. */
+  --card-bg: var(--surface);
+  --card-panel: var(--surface-alt);
+  --card-border: var(--border);
+  --card-text: var(--text);
+  --card-soft: #3f3f46;
+  --card-dim: var(--dim);
+  --card-chip-border: #d4d4d8;
   --card-cream: #fbe7d2;
   --card-cream-ink: #221a12;
-  --card-blue: #5ea9ff;
-  --card-track: #33373f;
+  --card-blue: var(--buy);
+  --card-track: var(--border);
+  --card-shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 8px 24px rgba(24, 24, 27, 0.07);
+  --card-shadow-hover: 0 2px 4px rgba(24, 24, 27, 0.07), 0 14px 36px rgba(24, 24, 27, 0.11);
+  /* Blocked / overdue tints on cards: the page danger family in
+     light mode, the deeper maroon tints in dark mode. */
+  --card-alert-bg: var(--danger-bg);
+  --card-alert-border: var(--danger-border);
+  --card-alert-text: var(--danger);
+  --card-blocked-bg: var(--danger-bg);
   /* Teal selection accent for the pipeline layout (stage grid +
      inspector, directory tree): the reference dashboard's active-node
      colour. --teal-solid is the exact #14b8a6, used for borders, glows
@@ -107,14 +119,16 @@
      WCAG AA on the page; dark mode uses the brighter gold. */
   --gold: #8a5f06;
   --gold-solid: #d9a441;
-  /* Heading colours for the always-dark info panels on the project
-     detail page (Why this project / What success looks like / Risks &
-     open questions), matched to the user's reference image: amber for
-     Why, mint for Success, salmon for Risks. Fixed values like the
-     card tokens above - the panels are dark in both colour schemes. */
-  --note-amber: #f5a94f;
-  --note-mint: #5fd0a5;
-  --note-salmon: #f0866a;
+  /* Heading colours for the info panels on the project detail page
+     (Why this project / What success looks like / Risks & open
+     questions), matched to the user's reference image: amber for
+     Why, mint for Success, salmon for Risks. These are the light-mode
+     text shades (darkened to clear WCAG AA on the now-light panels);
+     the dark-mode block below carries the brighter reference hexes,
+     the same darkened / exact pairing as the other text tokens. */
+  --note-amber: #9c5a00;
+  --note-mint: #0b6e54;
+  --note-salmon: #b23c17;
   /* Development Stage and Operational Status text shades. The user's
      exact hexes (#0abde3, #9b59b6, #f39c12, #0984e3, #e84393, #27ae60,
      #e67e22, #d63031, #636e72) are used as-is for badge borders, tints
@@ -144,7 +158,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #09090b;
     --surface: #18181b;
     --surface-alt: #27272a;
@@ -188,7 +203,109 @@
     --gold: #e3b959;
     --gold-solid: #d9a441;
     --hover: #3f3f46;
+    /* Cards in dark mode: the near-black slate design (see the card
+       token note in :root). These are the original always-dark
+       values, now scoped to the dark scheme. */
+    --card-bg: #16181d;
+    --card-panel: #20232b;
+    --card-border: #262a32;
+    --card-text: #f4f4f6;
+    --card-soft: #c9ccd4;
+    --card-dim: #9ba1ab;
+    --card-chip-border: #555a64;
+    --card-cream: #fbe7d2;
+    --card-cream-ink: #221a12;
+    --card-blue: #5ea9ff;
+    --card-track: #33373f;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
+    --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
+    --card-alert-bg: #3a1d1d;
+    --card-alert-border: #8a3436;
+    --card-alert-text: #ff9a9b;
+    --card-blocked-bg: #2a1b1c;
+    --note-amber: #f5a94f;
+    --note-mint: #5fd0a5;
+    --note-salmon: #f0866a;
   }
+}
+
+/* Manual dark choice (header switch): the same dark tokens,
+   applied whenever data-theme="dark" is set on <html>,
+   whatever the OS preference is. The media query above
+   covers the no-choice case and steps aside when the user
+   has explicitly chosen light. */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #09090b;
+    --surface: #18181b;
+    --surface-alt: #27272a;
+    --text: #fafafa;
+    --dim: #a1a1aa;
+    --border: #27272a;
+    --accent: #fafafa;
+    --accent-ink: #09090b;
+    --buy: #5ea9ff;
+    --buy-solid: #006fee;
+    --buy-solid-ink: #ffffff;
+    --buy-bg: #0d2c52;
+    --buy-border: #17548f;
+    --success: #10ac84;
+    --success-solid: #10ac84;
+    --success-solid-ink: #04241b;
+    --success-bg: #0b3228;
+    --success-border: #0c5240;
+    --warning: #ff9f43;
+    --warning-solid: #ff9f43;
+    --warning-bg: #462e17;
+    --warning-border: #774c23;
+    --danger: #ee5253;
+    --danger-solid: #ee5253;
+    --danger-solid-ink: #3d0a0b;
+    --danger-bg: #371818;
+    --danger-border: #7a2b2c;
+    --stage-idea-text: #0abde3;
+    --stage-research-text: #a86cc4;
+    --stage-planning-text: #f39c12;
+    --stage-building-text: #0984e3;
+    --stage-prototype-text: #e84393;
+    --stage-operational-text: #27ae60;
+    --stage-expansion-text: #e67e22;
+    --op-active-text: #27ae60;
+    --op-on-hold-text: #f39c12;
+    --op-rejected-text: #e55353;
+    --op-archived-text: #8a959a;
+    --teal: #2dd4bf;
+    --teal-bg: #0d2f2b;
+    --gold: #e3b959;
+    --gold-solid: #d9a441;
+    --hover: #3f3f46;
+    /* Cards in dark mode: the near-black slate design (see the card
+       token note in :root). These are the original always-dark
+       values, now scoped to the dark scheme. */
+    --card-bg: #16181d;
+    --card-panel: #20232b;
+    --card-border: #262a32;
+    --card-text: #f4f4f6;
+    --card-soft: #c9ccd4;
+    --card-dim: #9ba1ab;
+    --card-chip-border: #555a64;
+    --card-cream: #fbe7d2;
+    --card-cream-ink: #221a12;
+    --card-blue: #5ea9ff;
+    --card-track: #33373f;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
+    --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
+    --card-alert-bg: #3a1d1d;
+    --card-alert-border: #8a3436;
+    --card-alert-text: #ff9a9b;
+    --card-blocked-bg: #2a1b1c;
+    --note-amber: #f5a94f;
+    --note-mint: #5fd0a5;
+    --note-salmon: #f0866a;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 /* HeroUI v3's styles @apply a few utilities that only exist in Tailwind

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowRight, ChevronDown, ChevronRight, ExternalLink, Flame, Pause, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, ExternalLink, Flame, Moon, Pause, Sun, TriangleAlert, Users } from "lucide-react";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -47,6 +47,40 @@ export function App() {
   const [buyProjectFilter, setBuyProjectFilter] = useState("");
   const [buyQuery, setBuyQuery] = useState("");
   const [buyOpen, setBuyOpen] = useState<Record<number, boolean>>({});
+  // Colour scheme: an explicit choice by the user (the header switch,
+  // persisted on this device) wins; until they make one, the OS
+  // prefers-color-scheme decides. The pre-paint script in index.html
+  // has already applied any stored choice to <html data-theme>, so
+  // the first paint is in the right scheme; this state mirrors it.
+  const [themeChoice, setThemeChoice] = useState<"light" | "dark" | null>(() => {
+    try {
+      const v = window.localStorage.getItem("planvault-theme");
+      return v === "light" || v === "dark" ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const [osDark, setOsDark] = useState<boolean>(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setOsDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const dark = themeChoice ? themeChoice === "dark" : osDark;
+  const toggleTheme = () => {
+    const next = dark ? "light" : "dark";
+    setThemeChoice(next);
+    try {
+      window.localStorage.setItem("planvault-theme", next);
+    } catch {
+      // Storage unavailable (private mode etc.): the switch still
+      // applies for this session via the data-theme attribute.
+    }
+    document.documentElement.dataset.theme = next;
+  };
 
   const overview = useQuery({
     queryKey: ["overview"],
@@ -141,6 +175,15 @@ export function App() {
             {tabBtn("kb", "Knowledge")}
             {tabBtn("manage", "Manage")}
             {tabBtn("import", "Import")}
+            <button
+              type="button"
+              aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+              title={dark ? "Switch to light mode" : "Switch to dark mode"}
+              className="hq-compact flex shrink-0 items-center justify-center rounded-full px-3 py-1 text-[var(--dim)]"
+              onClick={toggleTheme}
+            >
+              {dark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+            </button>
           </div>
         </nav>
         {tab === "projects" && projectId === null && (
@@ -757,7 +800,7 @@ export function App() {
                   {displayedProjects.map((p) => (
                     <article
                       key={p.id}
-                      className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[0_1px_2px_rgba(0,0,0,0.25),0_8px_24px_rgba(0,0,0,0.18)] transition-shadow duration-200 hover:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_14px_36px_rgba(0,0,0,0.28)]"
+                      className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
                     >
                       <button
                         type="button"
@@ -809,7 +852,7 @@ export function App() {
                             )}
                             <CardPriorityPill priority={p.priority} />
                             {p.targetDate && (
-                              <span className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${isOverdue(p.targetDate) && !isClosedProject(p) ? "border-[#8a3436] bg-[#3a1d1d] text-[#ff9a9b]" : "border-[var(--card-chip-border)] text-[var(--card-text)]"}`}>
+                              <span className={`inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${isOverdue(p.targetDate) && !isClosedProject(p) ? "border-[var(--card-alert-border)] bg-[var(--card-alert-bg)] text-[var(--card-alert-text)]" : "border-[var(--card-chip-border)] text-[var(--card-text)]"}`}>
                                 {isOverdue(p.targetDate) && !isClosedProject(p) && <TriangleAlert size={13} aria-hidden="true" />}
                                 {isOverdue(p.targetDate) && !isClosedProject(p) ? "Overdue · " : "Target · "}{formatDateLabel(p.targetDate)}
                               </span>
@@ -869,9 +912,9 @@ export function App() {
                           </span>
                         )}
                         {p.blockedBy && (
-                          <span className="relative mt-3 block overflow-hidden rounded-xl bg-[#2a1b1c] py-4 pl-6 pr-4 text-[var(--card-text)]">
+                          <span className="relative mt-3 block overflow-hidden rounded-xl bg-[var(--card-blocked-bg)] py-4 pl-6 pr-4 text-[var(--card-text)]">
                             <span className="absolute bottom-3 left-0 top-3 w-[5px] rounded-full bg-[#ee5253]" aria-hidden="true" />
-                            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.14em] text-[#ff9a9b]">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-[0.14em] text-[var(--card-alert-text)]">
                               <Pause size={12} strokeWidth={2.5} aria-hidden="true" /> Blocked
                             </span>
                             <span className="mt-1 block text-sm">{p.blockedBy}</span>
@@ -1015,7 +1058,7 @@ function BoardView({
                 <button
                   key={p.id}
                   type="button"
-                  className="block w-full rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] p-4 text-left shadow-[0_1px_2px_rgba(0,0,0,0.25),0_8px_24px_rgba(0,0,0,0.18)] transition-shadow duration-200 hover:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_14px_36px_rgba(0,0,0,0.28)]"
+                  className="block w-full rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] p-4 text-left shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
                   onClick={() => onOpenProject(p.id)}
                 >
                   <span className="flex items-start justify-between gap-2">
@@ -1048,7 +1091,7 @@ function BoardView({
                     </span>
                   )}
                   {p.blockedBy && (
-                    <span className="mt-2 flex items-center gap-1 rounded bg-[#2a1b1c] px-2 py-1 text-xs font-semibold text-[#ff9a9b]">
+                    <span className="mt-2 flex items-center gap-1 rounded bg-[var(--card-blocked-bg)] px-2 py-1 text-xs font-semibold text-[var(--card-alert-text)]">
                       <Pause size={12} strokeWidth={2.5} aria-hidden="true" /> {p.blockedBy}
                     </span>
                   )}
