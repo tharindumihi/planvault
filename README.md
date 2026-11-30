@@ -17,7 +17,7 @@ PlanVault is an open-source personal project dashboard for organising many proje
 
 ## Status: early preview
 
-PlanVault is an **early preview**. It currently runs inside the Muse artifact runtime, and standalone setup (clone, install and run on your own machine) is being worked on and tested now. Expect the setup instructions below to change as that work lands.
+PlanVault is an **early preview**. It started life inside the Muse artifact runtime and now runs standalone on your own machine: the small slice of the runtime SDK the app uses is vendored in `vendor/space-sdk/`, and a local Bun server (`server/src/standalone.ts`) serves the app and its actions. The interface and data model may still change between releases.
 
 The database is created from the SQL migrations in `drizzle/`. On first run the app seeds a few dummy sample projects so you can see how it works:
 
@@ -30,23 +30,39 @@ All sample content is invented. No real project data is included.
 
 ## Tech stack
 
-- Runtime: Bun 1.3 (TypeScript throughout)
+- Runtime: Bun 1.3 or newer (TypeScript throughout)
 - Client: React 19, HeroUI 3, TanStack React Query, Recharts, Lucide icons, Tailwind CSS 4
-- Server: TypeScript server actions on the Muse space runtime (`@hatch/space-sdk`)
-- Database: SQLite, accessed with Drizzle ORM; schema in `server/src/schema.ts`, migrations in `drizzle/`
+- Server: TypeScript server actions over a small local HTTP API (POST /actions), served by Bun; the action contract and typed client live in the vendored `vendor/space-sdk/` package
+- Database: SQLite (a local file via bun:sqlite), accessed with Drizzle ORM; schema in `server/src/schema.ts`, migrations in `drizzle/`
 - Validation: Zod
 
-## Setup (in progress)
+## Setup
 
-The standalone flow is being finalised after the first standalone test. The expected flow is:
+You need [Bun](https://bun.sh) installed. Then, from a fresh clone:
 
 ```sh
 bun install
-bun run build
-# run the server - exact standalone command to be confirmed
+bun run start
 ```
 
-Until the standalone runner is published, the most reliable way to explore PlanVault is to read the code: the client lives in `client/src/`, the server actions in `server/src/actions.ts`, and the data model in `server/src/schema.ts`.
+`bun run start` builds the client and server bundles and starts the app. Open:
+
+```
+http://localhost:4173
+```
+
+To use a different port, set `PORT` (for example `PORT=8080 bun run start`). If the client is already built, `bun run serve` starts the server without rebuilding.
+
+On first run the server creates a local SQLite database file, `planvault.db`, in the app root, applies the migrations, and seeds the dummy sample projects listed above. The database file is yours: back it up by copying it, and delete it to start over with a fresh set of sample data. Set `PLANVAULT_DB_PATH` to keep the database somewhere else.
+
+Other scripts:
+
+```sh
+bun run build       # build the client and server bundles only
+bun run typecheck   # type-check the client and server
+```
+
+The client lives in `client/src/`, the server actions in `server/src/actions.ts`, and the data model in `server/src/schema.ts`.
 
 ## Licence
 

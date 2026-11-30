@@ -1,0 +1,43 @@
+{
+  "dependencies": {
+    "zod": "4.4.3"
+  },
+  "description": "Vendored standalone subset of the space SDK: the action contract, typed RPC client, form-field macro and client bundler that PlanVault uses, with no hosted-runtime dependency.",
+  "exports": {
+    ".": {
+      "types": "./index.ts",
+      "import": "./index.ts"
+    },
+    "./build": {
+      "types": "./build.d.ts",
+      "import": "./build.ts"
+    },
+    "./client": {
+      "types": "./client.ts",
+      "import": "./client.ts"
+    },
+    "./fields": {
+      "types": "./fields.d.ts",
+      "import": "./fields.ts"
+    }
+  },
+  "files": [
+    "index.ts",
+    "client.ts",
+    "fields.ts",
+    "fields.d.ts",
+    "field-props.ts",
+    "field-props.d.ts",
+    "build.ts",
+    "build.d.ts",
+    "package.json"
+  ],
+  "name": "@hatch/space-sdk",
+  "peerDependencies": {
+    "@tanstack/react-query": "^5",
+    "drizzle-orm": "^0.45",
+    "react": "^18 || ^19"
+  },
+  "type": "module",
+  "version": "0.18.0-standalone.1"
+}
