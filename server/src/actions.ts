@@ -1626,6 +1626,22 @@ export const Actions = {
     response: idResponse,
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
+      // Reject unknown knowledge-base ids up front, with a readable
+      // message, instead of letting the link insert fail on the foreign
+      // key after the project has already been created.
+      if (args.kbIds.length > 0) {
+        const known = await db
+          .select({ id: schema.kbEntries.id })
+          .from(schema.kbEntries)
+          .where(inArray(schema.kbEntries.id, args.kbIds));
+        const knownIds = new Set(known.map((k) => k.id));
+        const unknownIds = args.kbIds.filter((id) => !knownIds.has(id));
+        if (unknownIds.length > 0) {
+          throw new Error(
+            `Unknown knowledge-base ids in kbIds: ${unknownIds.join(", ")}. Remove them, or create those knowledge entries first.`,
+          );
+        }
+      }
       const projectResult = await db
         .insert(schema.projects)
         .values({

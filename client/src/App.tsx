@@ -6,6 +6,7 @@ import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
+import { ImportView } from "./ImportView";
 import { KbView } from "./KbView";
 import { ManageView } from "./ManageView";
 import { ProjectDetail } from "./ProjectDetail";
@@ -14,7 +15,7 @@ import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitl
 
 const FIELDS = actionFields<typeof Actions>();
 
-type Tab = "projects" | "actions" | "buy" | "kb" | "manage";
+type Tab = "projects" | "actions" | "buy" | "kb" | "manage" | "import";
 
 // Sort tiebreak for the project list: furthest-developed first.
 const STATUS_ORDER: Record<string, number> = {
@@ -139,6 +140,7 @@ export function App() {
             {tabBtn("buy", "Buy list")}
             {tabBtn("kb", "Knowledge")}
             {tabBtn("manage", "Manage")}
+            {tabBtn("import", "Import")}
           </div>
         </nav>
         {tab === "projects" && projectId === null && (
@@ -603,6 +605,8 @@ export function App() {
             loading={overview.isPending}
             onOpenProject={openProject}
           />
+        ) : tab === "import" ? (
+          <ImportView onOpenProject={openProject} />
         ) : searching ? (
           <SearchResults
             query={query.trim()}

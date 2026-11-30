@@ -14,6 +14,7 @@ PlanVault is an open-source personal project dashboard for organising many proje
 - Development Stage tracking (Idea, Research, Planning, Building, Prototype, Operational, Expansion) and Operational Status tracking (Active, On Hold, Rejected, Archived), each with its own colour
 - Complexity, Difficulty and MVP time estimates per project
 - Full-text search across projects, stages, equipment, decisions and knowledge entries
+- An Import page that files a complete project from one JSON object, with a copy-paste prompt that turns any AI chat's planning conversation into that JSON
 
 ## Status: early preview
 
@@ -63,6 +64,10 @@ bun run typecheck   # type-check the client and server
 ```
 
 The client lives in `client/src/`, the server actions in `server/src/actions.ts`, and the data model in `server/src/schema.ts`.
+
+## Importing projects
+
+The **Import** tab in the app files a complete project from a single JSON object. The workflow: plan the project in any AI chat, paste the prompt shown on the Import page into that chat, and paste the JSON it answers with into PlanVault. The full format, the prompt verbatim, and the rules (one project per import, no invented values) are documented in [docs/IMPORT.md](docs/IMPORT.md).
 
 ## Licence
 
