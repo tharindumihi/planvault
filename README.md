@@ -2,6 +2,24 @@
 
 PlanVault is an open-source personal project dashboard for organising many projects in one place. It was designed for people who plan projects in AI chats and need one durable home for the details that would otherwise stay scattered across conversations.
 
+## Quick start
+
+You need [Bun](https://bun.sh) installed (version 1.3 or newer). Then:
+
+```sh
+git clone https://github.com/tharindumihi/planvault.git
+cd planvault
+bun install
+bun run start
+```
+
+Open http://localhost:4173 in your browser. On first run the app creates a local `planvault.db` database and seeds it with dummy sample projects, so you can look around straight away.
+
+Two ways to get your own projects in:
+
+- **Import page** - plan in any AI chat, turn the conversation into one JSON object with a copy-paste prompt, and file it from the Import tab. See [docs/IMPORT.md](docs/IMPORT.md).
+- **MCP server** - if your AI client supports MCP (Claude Desktop, Claude Code, Cursor), it can file and update projects directly. See [docs/MCP.md](docs/MCP.md).
+
 ## Features
 
 - Project cards and a board view grouped by Development Stage
@@ -16,6 +34,25 @@ PlanVault is an open-source personal project dashboard for organising many proje
 - Full-text search across projects, stages, equipment, decisions and knowledge entries
 - An Import page that files a complete project from one JSON object, with a copy-paste prompt that turns any AI chat's planning conversation into that JSON
 - An MCP server that exposes every action as a tool, so MCP-capable AI clients (Claude Desktop, Claude Code, Cursor) can file and update projects directly
+
+## Screenshots
+
+All screenshots show the dummy sample projects the app seeds on first run.
+
+![Projects list](docs/images/home.png)
+*The Projects list: every project on one screen, with its Development Stage, Operational Status and progress.*
+
+![Project detail](docs/images/project.png)
+*One project in full: stages with checklists, the decisions log, equipment and linked knowledge.*
+
+![Board by stage](docs/images/board.png)
+*The board view: projects grouped into columns by Development Stage.*
+
+![Manage table](docs/images/manage.png)
+*The Manage table: inline dropdown editing, sortable columns and a delete confirmation popup.*
+
+![Import page](docs/images/import.png)
+*The Import page: paste one JSON object and a complete project is filed for you.*
 
 ## Status: early preview
 
@@ -74,6 +111,10 @@ The **Import** tab in the app files a complete project from a single JSON object
 ## Connecting an AI client (MCP)
 
 If your AI client supports MCP (Claude Desktop, Claude Code, Cursor and similar), it can skip the copy-paste step and work with PlanVault directly: one tool per action, over a local stdio server, with all data staying on your machine. Setup and client configuration examples are in [docs/MCP.md](docs/MCP.md).
+
+## Contributing
+
+Bug reports, feature ideas and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
