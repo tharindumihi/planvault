@@ -11,6 +11,7 @@ import { KbView } from "./KbView";
 import { ManageView } from "./ManageView";
 import { ProjectDetail } from "./ProjectDetail";
 import { ProjectForm } from "./forms";
+import { APP_VERSION } from "./version";
 import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, smallGhostBtn, type TableSort } from "./ui";
 
 const FIELDS = actionFields<typeof Actions>();
@@ -962,6 +963,45 @@ export function App() {
           />
         )}
       </main>
+      {/* Footer: one static bar under every view - identity and version,
+          the project's public home and guides, and the local-data
+          promise. Theme tokens keep it correct in light and dark. */}
+      <footer className="border-t border-[var(--border)] px-4 py-4 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--dim)]">
+          <span className="flex items-center gap-1.5">
+            <img src="/favicon.svg" alt="" width={16} height={16} className="h-4 w-4 shrink-0" />
+            <span className="font-semibold text-[var(--text)]">PlanVault</span>
+            <span>v{APP_VERSION}</span>
+          </span>
+          <nav aria-label="Project links" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a
+              className="underline-offset-2 hover:text-[var(--text)] hover:underline"
+              href="https://github.com/tharindumihi/planvault"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub
+            </a>
+            <a
+              className="underline-offset-2 hover:text-[var(--text)] hover:underline"
+              href="https://github.com/tharindumihi/planvault/blob/main/docs/IMPORT.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Import guide
+            </a>
+            <a
+              className="underline-offset-2 hover:text-[var(--text)] hover:underline"
+              href="https://github.com/tharindumihi/planvault/blob/main/docs/MCP.md"
+              target="_blank"
+              rel="noreferrer"
+            >
+              MCP guide
+            </a>
+          </nav>
+          <span className="ml-auto">Data stays on this device</span>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -27,6 +27,12 @@ export async function buildClient(_options: BuildClientOptions = {}): Promise<vo
   const platformVersion = await readFile("./space.json", "utf8")
     .then((text) => JSON.parse(text).platformVersion as unknown)
     .catch(() => undefined);
+  // The app version comes from package.json ("version") - the single
+  // place a release bumps - and is compiled into the client bundle as
+  // __PLANVAULT_VERSION__ for the footer.
+  const appVersion = await readFile("./package.json", "utf8")
+    .then((text) => JSON.parse(text).version as unknown)
+    .catch(() => undefined);
   const result = await Bun.build({
     entrypoints: [ENTRY],
     outdir: OUTDIR,
@@ -35,6 +41,9 @@ export async function buildClient(_options: BuildClientOptions = {}): Promise<vo
       "process.env.NODE_ENV": JSON.stringify("production"),
       __HATCH_SPACE_PLATFORM_VERSION__: JSON.stringify(
         typeof platformVersion === "number" ? platformVersion : 0,
+      ),
+      __PLANVAULT_VERSION__: JSON.stringify(
+        typeof appVersion === "string" ? appVersion : "0.0.0",
       ),
     },
     naming: {
