@@ -51,7 +51,7 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState("");
   const [opStatusFilter, setOpStatusFilter] = useState("");
   const [sortBy, setSortBy] = useState<"priority" | "progress" | "deadline" | "name" | "updated" | "extracted">("priority");
-  const [viewMode, setViewMode] = useState<"list" | "board">("list");
+  const [viewMode, setViewMode] = useState<"compact" | "list" | "board">("compact");
   const [projectForm, setProjectForm] = useState(false);
   const [buySort, setBuySort] = useState<TableSort | null>(null);
   // Buy list view state: a project dropdown filter ("" = all projects),
@@ -710,11 +710,12 @@ export function App() {
                   <button type="button" className={ghostBtn} onClick={() => setProjectForm(true)}>
                     + Add project
                   </button>
-                  {/* List / Board toggle, as in the user's reference:
-                      a borderless segmented pill beside Add project -
-                      no outline line around it, no row of its own. */}
+                  {/* Compact / List / Board toggle: a borderless
+                      segmented pill beside Add project - no outline line
+                      around it, no row of its own. Compact is the home
+                      default; List keeps the rich cards. */}
                   <span className="flex gap-1" role="group" aria-label="Project view">
-                    {(["list", "board"] as const).map((m) => (
+                    {(["compact", "list", "board"] as const).map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -722,7 +723,7 @@ export function App() {
                         className={`hq-compact rounded-full px-3.5 py-1 text-[13px] font-semibold whitespace-nowrap ${viewMode === m ? "bg-[var(--text)] text-[var(--bg)]" : "text-[var(--dim)]"}`}
                         onClick={() => setViewMode(m)}
                       >
-                        {m === "list" ? "List view" : "Board by stage"}
+                        {m === "compact" ? "Compact" : m === "list" ? "List view" : "Board by stage"}
                       </button>
                     ))}
                   </span>
@@ -840,6 +841,8 @@ export function App() {
                   </p>
                 ) : viewMode === "board" ? (
                   <BoardView projects={displayedProjects} onOpenProject={openProject} />
+                ) : viewMode === "compact" ? (
+                  <CompactProjectGrid projects={displayedProjects} onOpenProject={openProject} />
                 ) : (
                 <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {displayedProjects.map((p) => (
@@ -1085,7 +1088,7 @@ function CardOpStatusChip({ status }: { status: string }) {
   );
 }
 
-function CardPriorityPill({ priority }: { priority: string }) {
+function CardPriorityPill({ priority, small = false }: { priority: string; small?: boolean }) {
   const map: Record<string, { text: string; cls: string }> = {
     low: { text: "Low", cls: "bg-[#26292f] text-[#9ba1ab]" },
     medium: { text: "Medium", cls: "bg-[#3d4149] text-[#ececf0]" },
@@ -1094,10 +1097,99 @@ function CardPriorityPill({ priority }: { priority: string }) {
   };
   const s = map[priority] ?? map.medium!;
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-bold ${s.cls}`}>
-      {priority === "critical" && <Flame size={12} strokeWidth={2.5} aria-hidden="true" />}
+    <span className={`inline-flex items-center gap-1 rounded-full font-bold ${s.cls} ${small ? "px-2.5 py-0.5 text-[11px]" : "px-3.5 py-1.5 text-[13px]"}`}>
+      {priority === "critical" && <Flame size={small ? 10 : 12} strokeWidth={2.5} aria-hidden="true" />}
       {s.text}
     </span>
+  );
+}
+
+// The Compact home view: a scanning shelf. Each card carries only the
+// essentials - name, the two status chips, one progress row, the
+// category / priority / target pills, the current stage and the next
+// step on a single line. Everything the rich card shows beyond this
+// (idea, audience, budget, complexity, blocked) lives on the project's
+// Overview, one click away; the rich card itself stays under List view.
+function CompactProjectGrid({
+  projects,
+  onOpenProject,
+}: {
+  projects: ProjectSummary[];
+  onOpenProject: (id: number) => void;
+}) {
+  return (
+    <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      {projects.map((p) => (
+        <article
+          key={p.id}
+          className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
+        >
+          <button type="button" className="flex flex-1 flex-col p-4 text-left" onClick={() => onOpenProject(p.id)}>
+            <span className="block truncate font-display text-lg font-extrabold leading-tight tracking-tight text-[var(--card-text)]" title={p.name}>
+              {p.name}
+            </span>
+            <span className="mt-2 flex items-center gap-1.5">
+              <CardStageChip status={p.status} />
+              <CardOpStatusChip status={p.operationalStatus} />
+              <span className="ml-auto shrink-0 text-[11px] text-[var(--card-dim)]">
+                {p.stagesDone}/{p.stageCount} stages · {p.checklistDone}/{p.checklistTotal} steps
+              </span>
+            </span>
+            <span className="mt-2.5 flex items-center gap-2.5">
+              <span
+                className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--card-track)]"
+                role="progressbar"
+                aria-valuenow={Math.max(0, Math.min(100, p.progressPercent))}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Progress"
+              >
+                <span
+                  className="block h-full rounded-full bg-[var(--card-blue)] transition-all"
+                  style={{ width: `${Math.max(0, Math.min(100, p.progressPercent))}%`, minWidth: p.progressPercent > 0 ? undefined : 10 }}
+                />
+              </span>
+              <span className="tnum shrink-0 font-display text-sm font-extrabold leading-none text-[var(--card-text)]">
+                {p.progressPercent}
+                <span className="text-[11px]">%</span>
+              </span>
+            </span>
+            {(p.category || p.targetDate || p.priority) && (
+              <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {p.category && (
+                  <span className="rounded-full bg-[var(--card-cream)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--card-cream-ink)]">
+                    {p.category}
+                  </span>
+                )}
+                <CardPriorityPill priority={p.priority} small />
+                {p.targetDate && (
+                  <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${isOverdue(p.targetDate) && !isClosedProject(p) ? "border-[var(--card-alert-border)] bg-[var(--card-alert-bg)] text-[var(--card-alert-text)]" : "border-[var(--card-chip-border)] text-[var(--card-text)]"}`}>
+                    {isOverdue(p.targetDate) && !isClosedProject(p) && <TriangleAlert size={11} aria-hidden="true" />}
+                    {isOverdue(p.targetDate) && !isClosedProject(p) ? "Overdue · " : "Target · "}{formatDateLabel(p.targetDate)}
+                  </span>
+                )}
+              </span>
+            )}
+            <span className="mt-2.5 block truncate text-xs text-[var(--card-soft)]">
+              Stage:{" "}
+              <span className="font-bold text-[var(--card-text)]">
+                {p.currentStageTitle
+                  ? `${p.currentStageNumber} · ${p.currentStageTitle}`
+                  : p.stageCount === 0
+                    ? "no stages yet"
+                    : "not set"}
+              </span>
+            </span>
+            {p.nextAction && (
+              <span className="mt-1 block truncate text-xs text-[var(--card-soft)]" title={p.nextAction}>
+                <span className="font-bold uppercase tracking-wide text-[var(--card-dim)]">Next: </span>
+                {p.nextAction}
+              </span>
+            )}
+          </button>
+        </article>
+      ))}
+    </div>
   );
 }
 
