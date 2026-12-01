@@ -240,3 +240,18 @@ export const fieldOptions = sqliteTable("field_options", {
   value: text("value").notNull(),
   createdAt: ts(),
 });
+
+export const projectResources = sqliteTable("project_resources", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id").notNull().references(() => projects.id),
+  kind: text("kind", { enum: ["file", "web"] }).notNull(),
+  name: text("name").notNull(),
+  mimeType: text("mime_type").notNull().default("application/octet-stream"),
+  size: integer("size").notNull().default(0),
+  relativePath: text("relative_path"),
+  url: text("url"),
+  note: text("note").notNull().default(""),
+  addedAt: integer("added_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

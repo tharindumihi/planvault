@@ -15,6 +15,13 @@
       "when": 1796022363758,
       "tag": "0002_planvault_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796128400000,
+      "tag": "0003_project_resources",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,8 @@
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
+import { unlink } from "node:fs/promises";
+import { resolveResourceFile } from "./resource-storage";
 import * as schema from "./schema";
 
 // The project's Development Stage (stored in the `status` column).
@@ -170,6 +172,18 @@ const kbSummary = z.object({
   body: z.string(),
   projectIds: z.array(z.number()),
   updatedAt: z.string(),
+});
+
+const projectResourceSummary = z.object({
+  id: z.number(),
+  projectId: z.number(),
+  kind: z.enum(["file", "web"]),
+  name: z.string(),
+  mimeType: z.string(),
+  size: z.number(),
+  url: z.string().nullable(),
+  note: z.string(),
+  addedAt: z.string(),
 });
 
 type Db = ReturnType<Ctx["db"]>;
@@ -819,6 +833,8 @@ export const Actions = {
         .from(schema.flows)
         .where(eq(schema.flows.projectId, args.id));
       const flowIds = flowRows.map((f) => f.id);
+      const resources = await db.select().from(schema.projectResources)
+        .where(eq(schema.projectResources.projectId, args.id));
       const statements: BatchItem<"sqlite">[] = [];
       if (flowIds.length) {
         statements.push(
@@ -850,9 +866,15 @@ export const Actions = {
           .delete(schema.kbProjectLinks)
           .where(eq(schema.kbProjectLinks.projectId, args.id)),
       );
+      statements.push(db.delete(schema.projectResources).where(eq(schema.projectResources.projectId, args.id)));
       statements.push(db.delete(schema.projects).where(eq(schema.projects.id, args.id)));
       const [first, ...rest] = statements;
       if (first) await db.batch([first, ...rest]);
+      await Promise.all(resources.filter((resource) => resource.kind === "file" && resource.relativePath)
+        .map(async (resource) => {
+          const filePath = resolveResourceFile(resource.relativePath!);
+          if (filePath) await unlink(filePath).catch(() => {});
+        }));
       ctx.invalidateQueries();
       return { ok: true };
     },
@@ -1351,6 +1373,57 @@ export const Actions = {
     },
   }),
 
+  listProjectResources: defineAction({
+    description: "Lists files and web links attached to one project.",
+    request: z.object({ projectId: z.number().int().positive() }),
+    response: z.object({ resources: z.array(projectResourceSummary) }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.projectResources)
+        .where(eq(schema.projectResources.projectId, args.projectId))
+        .orderBy(asc(schema.projectResources.addedAt), asc(schema.projectResources.id));
+      return { resources: rows.map(({ id, projectId, kind, name, mimeType, size, url, note, addedAt }) => ({
+        id, projectId, kind, name, mimeType, size, url, note, addedAt: addedAt.toISOString(),
+      })) };
+    },
+  }),
+
+  createWebResource: defineAction({
+    description: "Adds an HTTP or HTTPS web link to a project's resources.",
+    request: z.object({
+      projectId: z.number().int().positive(),
+      name: z.string().trim().min(1).max(255),
+      url: z.string().trim().url().max(2000).refine(isSafeHttpUrl, "URL must use http or https."),
+      note: z.string().max(1000).default(""),
+    }),
+    response: idResponse,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [created] = await db.insert(schema.projectResources).values({
+        projectId: args.projectId, kind: "web", name: args.name, url: args.url, note: args.note,
+      }).returning({ id: schema.projectResources.id });
+      if (!created) throw new Error("Could not add the web resource.");
+      ctx.invalidateQueries();
+      return { id: created.id };
+    },
+  }),
+
+  deleteProjectResource: defineAction({
+    description: "Removes a web resource from a project. Local files must be removed through the app so the managed copy is deleted too.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const [resource] = await db.select().from(schema.projectResources)
+        .where(eq(schema.projectResources.id, args.id));
+      if (!resource) return { ok: true };
+      if (resource.kind === "file") throw new Error("Remove local files from the project Resources tab.");
+      await db.delete(schema.projectResources).where(eq(schema.projectResources.id, args.id));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
   createKb: defineAction({
     description: "Creates a knowledge-base entry, optionally linked to projects.",
     request: z.object({
@@ -1610,7 +1683,7 @@ export const Actions = {
 
   importProject: defineAction({
     description:
-      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import. Used when filing an extracted chat summary.",
+      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, HTTP/HTTPS web resources, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import. Local files can only be added in the web app.",
     request: z.object({
       name: z.string().trim().min(1).max(200),
       idea: z.string().max(500).default(""),
@@ -1685,6 +1758,11 @@ export const Actions = {
           }),
         )
         .default([]),
+      resources: z.array(z.object({
+        name: z.string().trim().min(1).max(255),
+        url: z.string().trim().url().max(2000).refine(isSafeHttpUrl, "URL must use http or https."),
+        note: z.string().max(1000).default(""),
+      })).max(100).default([]),
     }),
     response: idResponse,
     async handler(ctx, args) {
@@ -1829,6 +1907,15 @@ export const Actions = {
         tail.push(
           db.insert(schema.kbProjectLinks).values({ kbId, projectId: project.id }),
         );
+      }
+      for (const resource of args.resources) {
+        tail.push(db.insert(schema.projectResources).values({
+          projectId: project.id,
+          kind: "web",
+          name: resource.name,
+          url: resource.url,
+          note: resource.note,
+        }));
       }
       args.kb.forEach((entry, i) => {
         const kbId = newKbIds[i];

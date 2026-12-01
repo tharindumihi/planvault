@@ -170,7 +170,7 @@ export function App() {
       key={t}
       type="button"
       aria-pressed={tab === t && projectId === null}
-      className={`hq-compact flex-1 rounded-full px-3 py-1 font-display text-[13px] font-bold tracking-tight ${
+      className={`hq-compact basis-[calc(25%-0.25rem)] grow rounded-full px-2 py-1 font-display text-[13px] font-bold tracking-tight sm:basis-auto sm:px-3 ${
         tab === t && projectId === null
           ? "bg-[var(--text)] text-[var(--bg)]"
           : "text-[var(--dim)]"
@@ -192,15 +192,15 @@ export function App() {
       >
         Skip to content
       </a>
-      <header>
+      <header className="sticky top-0 z-40 mx-auto w-[calc(100%_-_2rem)] bg-[var(--bg)] sm:w-[calc(100%_-_3rem)] lg:w-[calc(100%_-_4rem)]">
         {/* Tab bar: STICKY at the top so Projects / Actions / Buy list /
             Knowledge stay reachable while scrolling. The search bar sits
             BELOW it in normal flow and scrolls away with the page. */}
         <nav
           aria-label="Sections"
-          className="sticky top-0 z-40 -mx-4 bg-[var(--bg)] px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+          className="bg-[var(--bg)] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5"
         >
-          <div className="flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5">
+          <div className="flex flex-wrap gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0.5 sm:flex-nowrap sm:rounded-full">
             {tabBtn("projects", "Projects")}
             {tabBtn("actions", "Actions")}
             {tabBtn("buy", "Buy list")}
@@ -211,7 +211,7 @@ export function App() {
               type="button"
               aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
               title={dark ? "Switch to light mode" : "Switch to dark mode"}
-              className="hq-compact flex shrink-0 items-center justify-center rounded-full px-3 py-1 text-[var(--dim)]"
+              className="hq-compact flex basis-[calc(25%-0.25rem)] grow shrink-0 items-center justify-center rounded-full px-2 py-1 text-[var(--dim)] sm:basis-auto sm:px-3"
               onClick={toggleTheme}
             >
               {dark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
@@ -219,7 +219,7 @@ export function App() {
           </div>
         </nav>
       </header>
-      <main id="main-content" tabIndex={-1} className="w-full px-4 pb-10 sm:px-6 lg:px-8">
+      <main id="main-content" tabIndex={-1} className="w-full overflow-x-clip px-4 pb-10 sm:px-6 lg:px-8">
         {tab === "projects" && projectId === null && (
           <search aria-label="Search projects">
             <input

@@ -18,19 +18,27 @@
 // Port: PORT env var, default 4173.
 
 import { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
+import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { isAction, type ActionDefinition, type Ctx } from "@hatch/space-sdk";
 import { Actions } from "./actions";
 import * as schema from "./schema";
+import { resolveResourceFile, resourceStorageRoot } from "./resource-storage";
 
 const appRoot = join(import.meta.dir, "..", "..");
 const dbPath = process.env.PLANVAULT_DB_PATH ?? join(appRoot, "planvault.db");
 const port = Number(process.env.PORT ?? 4173);
 const clientDist = join(appRoot, "client", "dist");
+const maxUploadBytes = 100 * 1024 * 1024;
+const inlineMediaTypes = new Set([
+  "image/avif", "image/jpeg", "image/png", "image/gif", "image/webp",
+  "video/mp4", "video/webm", "video/ogg",
+]);
 
 const sqlite = new Database(dbPath, { create: true });
 sqlite.exec("PRAGMA journal_mode = WAL;");
@@ -199,10 +207,112 @@ function withSecurityHeaders(response: Response, csp?: string): Response {
   });
 }
 
+async function uploadAttachment(request: Request): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) return jsonError(403, "Cross-origin upload is not allowed.");
+  try {
+    const form = await request.formData();
+    const projectId = Number(form.get("projectId"));
+    const file = form.get("file");
+    const note = String(form.get("note") ?? "").trim();
+    if (!Number.isSafeInteger(projectId) || projectId < 1) return jsonError(422, "Choose a valid project.");
+    if (!(file instanceof File)) return jsonError(422, "Choose a file to attach.");
+    if (file.size < 1 || file.size > maxUploadBytes) return jsonError(413, "Files must be between 1 byte and 100 MB.");
+    if (note.length > 1000) return jsonError(422, "The note must be 1000 characters or fewer.");
+    const [project] = await db.select({ id: schema.projects.id }).from(schema.projects)
+      .where(eq(schema.projects.id, projectId));
+    if (!project) return jsonError(404, "Project not found.");
+    const originalName = file.name.replace(/[\\/]/g, "_").trim().slice(0, 255) || "Attachment";
+    const mimeType = inlineMediaTypes.has(file.type.toLowerCase()) ? file.type.toLowerCase() : "application/octet-stream";
+    const relativePath = randomUUID();
+    await mkdir(resourceStorageRoot, { recursive: true });
+    const diskPath = resolveResourceFile(relativePath);
+    if (!diskPath) return jsonError(400, "Invalid storage path.");
+    await writeFile(diskPath, new Uint8Array(await file.arrayBuffer()), { flag: "wx" });
+    try {
+      const [created] = await db.insert(schema.projectResources).values({
+        projectId, kind: "file", name: originalName, mimeType, size: file.size,
+        relativePath, note,
+      }).returning({ id: schema.projectResources.id });
+      if (!created) throw new Error("Could not save file metadata.");
+      return Response.json({ data: { id: created.id } });
+    } catch (error) {
+      await unlink(diskPath).catch(() => {});
+      throw error;
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Upload failed.";
+    return jsonError(400, message);
+  }
+}
+
+async function removeAttachment(id: number): Promise<Response> {
+  const [resource] = await db.select().from(schema.projectResources)
+    .where(eq(schema.projectResources.id, id));
+  if (!resource || resource.kind !== "file") return jsonError(404, "File attachment not found.");
+  const diskPath = resource.relativePath ? resolveResourceFile(resource.relativePath) : null;
+  if (!diskPath) return jsonError(400, "Invalid stored file path.");
+  await unlink(diskPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  await db.delete(schema.projectResources).where(eq(schema.projectResources.id, id));
+  return Response.json({ data: { ok: true } });
+}
+
+async function serveAttachment(id: number, request: Request): Promise<Response> {
+  const [resource] = await db.select().from(schema.projectResources)
+    .where(eq(schema.projectResources.id, id));
+  if (!resource || resource.kind !== "file" || !resource.relativePath) return new Response("Not found", { status: 404 });
+  const path = resolveResourceFile(resource.relativePath);
+  if (!path || !existsSync(path) || !statSync(path).isFile()) return new Response("Not found", { status: 404 });
+  const file = Bun.file(path);
+  const startHeader = request.headers.get("range");
+  const headers = new Headers({
+    "Content-Type": resource.mimeType,
+    "Content-Disposition": `${inlineMediaTypes.has(resource.mimeType) ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(resource.name)}`,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (startHeader) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(startHeader);
+    if (!match || (!match[1] && !match[2])) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${file.size}` } });
+    let start = match[1] ? Number(match[1]) : Math.max(0, file.size - Number(match[2]));
+    let end = match[2] && match[1] ? Number(match[2]) : file.size - 1;
+    if (start > end || start >= file.size) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${file.size}` } });
+    end = Math.min(end, file.size - 1);
+    headers.set("Content-Range", `bytes ${start}-${end}/${file.size}`);
+    headers.set("Content-Length", String(end - start + 1));
+    return new Response(request.method === "HEAD" ? null : file.slice(start, end + 1), { status: 206, headers });
+  }
+  headers.set("Content-Length", String(file.size));
+  return new Response(request.method === "HEAD" ? null : file, { headers });
+}
+
 const server = Bun.serve({
   port,
+  maxRequestBodySize: maxUploadBytes + 1024 * 1024,
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/attachments/upload") {
+      if (request.method !== "POST") return withSecurityHeaders(new Response("Method not allowed", { status: 405 }));
+      return withSecurityHeaders(await uploadAttachment(request));
+    }
+    const deleteMatch = /^\/attachments\/(\d+)\/delete$/.exec(url.pathname);
+    if (deleteMatch) {
+      if (request.method !== "POST") return withSecurityHeaders(new Response("Method not allowed", { status: 405 }));
+      const origin = request.headers.get("origin");
+      if (origin && origin !== url.origin) return withSecurityHeaders(new Response("Forbidden", { status: 403 }));
+      try { return withSecurityHeaders(await removeAttachment(Number(deleteMatch[1]))); }
+      catch (error) { return withSecurityHeaders(jsonError(500, error instanceof Error ? error.message : "Could not remove attachment.")); }
+    }
+    const contentMatch = /^\/attachments\/(\d+)\/content$/.exec(url.pathname);
+    if (contentMatch) {
+      if (request.method !== "GET" && request.method !== "HEAD") return withSecurityHeaders(new Response("Method not allowed", { status: 405 }));
+      try { return withSecurityHeaders(await serveAttachment(Number(contentMatch[1]), request)); }
+      catch { return withSecurityHeaders(new Response("Could not read attachment", { status: 500 })); }
+    }
     if (url.pathname === "/actions") {
       if (request.method !== "POST") {
         return withSecurityHeaders(jsonError(405, "Actions must be called with POST."));

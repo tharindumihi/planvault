@@ -62,6 +62,7 @@ Project fields:
   - "checklist" (array of strings): the concrete steps of this stage, in order.
 - "decisions" (array of strings): decisions the user actually made in this conversation, one per string, in the user's own meaning. Do not include suggestions the user did not accept.
 - "kbIds" (array of numbers): leave this out. It only links knowledge entries that already exist in my PlanVault, and you cannot know their ids.
+- "resources" (array): web resources discussed in this conversation to save on the project. Each entry has a "name", an "http://" or "https://" "url", and an optional "note". Never include local files or invent links.
 - "kb" (array): NEW knowledge-base entries to create and link to this project. Reusable knowledge from this conversation belongs here - rules, prices, how-to steps and reference facts that will matter again - rather than buried in "notes". Each entry is an object:
   - "title" (string, required): a clear title for the entry.
   - "body" (string): the full content of the entry, in plain language, written so it still makes sense months later without this conversation.

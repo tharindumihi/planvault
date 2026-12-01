@@ -60,6 +60,8 @@ PlanVault is an early preview under active development. It runs fully on your ow
 
 The database is created from the SQL migrations in `drizzle/`. On first run the app seeds a few dummy sample projects so you can see how it works:
 
+Project file attachments are copied into the `planvault_files/` folder beside `planvault.db`. Back up this folder together with the database to keep attached files available. Removing a file in PlanVault deletes its managed copy only; the original file is left where it was.
+
 - Bakery Website Redesign
 - Community Garden
 - Mobile Fitness App

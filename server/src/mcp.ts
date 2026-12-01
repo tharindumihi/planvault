@@ -94,13 +94,19 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
   search:
     "Full-text search across projects, stages, equipment, decisions and knowledge-base entries. Use it to find a project id or check whether something is already filed.",
   importProject:
-    "File a complete new project in one call: details, ordered stages (each with equipment and checklist items), decisions and knowledge-base links. This is the structured-intake path for filing a project planned in a chat. The format is documented in docs/IMPORT.md.",
+    "File a complete new project in one call: details, ordered stages (each with equipment and checklist items), decisions, web resources, and knowledge-base links. Local files can only be attached in the web app. The format is documented in docs/IMPORT.md.",
   createProject:
     "Create a new, mostly empty project card with its basic fields. Prefer importProject when you have a full project plan to file at once.",
   updateProject:
     "Update fields on an existing project (name, idea, category, stage/status, priority, estimates, risks, notes and more). Only the fields you pass change.",
   deleteProject:
     "Delete a project together with its stages, equipment, checklists, decisions and flow data. This cannot be undone.",
+  listProjectResources:
+    "List file attachments and web links saved on one project. Local file contents are opened through the PlanVault web app.",
+  createWebResource:
+    "Save an HTTP or HTTPS page link to a project as a resource.",
+  deleteProjectResource:
+    "Remove a saved web link from a project. Local file attachments can only be removed in the web app so their managed copies are deleted safely.",
   markExtracted:
     "Stamp a project with the time its source chat was last extracted/filed, and how many source chats it has.",
   createStage: "Add a stage to a project's roadmap.",

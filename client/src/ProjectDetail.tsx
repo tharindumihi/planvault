@@ -8,6 +8,7 @@ import { api, type ApiResponse } from "./api";
 import { EquipmentForm, KbForm, ProjectForm, StageForm } from "./forms";
 import { StageFlows } from "./FlowView";
 import { KbDetailBody } from "./KbView";
+import { ProjectResourcesTab } from "./ProjectResourcesTab";
 import {
 BUCKET_META,
 ConfirmDelete,
@@ -46,8 +47,8 @@ type Stage = Detail["stages"][number];
 type Equipment = Stage["equipment"][number];
 type KbEntryFull = ApiResponse<typeof api, "listKb">["entries"][number];
 
-export type DetailTab = "overview" | "stages" | "knowledge" | "calls";
-const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "knowledge", "calls"];
+export type DetailTab = "overview" | "stages" | "knowledge" | "calls" | "resources";
+const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "knowledge", "calls", "resources"];
 
 /** First plain prose line of a KB body - the gist shown on a collapsed
  *  entry card in the Knowledge tab when the entry has no KEY POINTS. */
@@ -925,6 +926,7 @@ export function ProjectDetail({
               key: "calls",
               label: decisions.length ? `Calls (${decisions.length})` : "Calls",
             },
+            { key: "resources", label: "Resources" },
           ] as { key: DetailTab; label: string }[]
         ).map((t) => (
           <button
@@ -2479,6 +2481,12 @@ export function ProjectDetail({
           onConfirm={() => deleteProject.mutate()}
         />
       </div>
+        </div>
+      )}
+
+      {tab === "resources" && (
+        <div role="tabpanel" aria-labelledby={`project-${projectId}-resources-tab`} tabIndex={0}>
+          <ProjectResourcesTab projectId={projectId} />
         </div>
       )}
 
