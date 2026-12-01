@@ -22,6 +22,13 @@
       "when": 1796128400000,
       "tag": "0003_project_resources",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796211600000,
+      "tag": "0004_file_references",
+      "breakpoints": true
     }
   ]
 }

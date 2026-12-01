@@ -19,12 +19,12 @@ The first public release. Everything in it runs on your own machine, with your d
 
 Projects collect files and links as they grow: a design mockup, a supplier PDF, a photo of a whiteboard, a tutorial video, a useful web page. Because PlanVault lives on the user's own computer, it can hold those files directly, with no upload limits and no storage fees. The design decisions for this release:
 
-- Resources belong to a project. Each project page gains an Attachments section; there is no global attachments page.
-- Two kinds of resource live in one list: files (images, documents, videos and other files) and web resources (a URL with a title).
-- Files are copied into a folder PlanVault manages next to its database (`planvault.db`), so a project stays whole even if the original file is later moved or deleted. The database stores only the metadata: name, kind, size, relative path, date added and an optional note.
-- Viewing happens in the app: images preview inline, videos play in the browser, and documents and other files open or download through the local server.
-- Removing an attachment asks for confirmation and deletes PlanVault's copy only. The user's original file is never touched; it was only read at the moment it was attached.
-- Imports and MCP can carry web resources, because a URL means the same thing on every machine. They cannot attach local files, because a file path only means something on the machine it lives on. Attaching files is a by-hand action in the app.
+- Resources belong to a project. Each project page gains a Resources tab; there is no global resources page.
+- Two kinds of resource live in one gallery: files (images, documents, videos and other files) and web resources (a URL with a title).
+- Files are references, never copies: PlanVault stores only the file's path on the user's own machine, plus metadata (name, kind, size, date added and an optional note). The file itself stays where it lives, so the database and app folder never grow with attachments, and the user's own filing remains the single source of truth. If a referenced file is later moved or deleted, its card shows a clear "file not found" state instead of failing silently. (An early build copied files into a managed folder; those legacy copies still open, and removing one deletes the copy.)
+- Viewing happens in the app: images preview inline, videos play in the browser, and documents and other files open or download through the local server, which serves only paths registered as resources.
+- Removing a resource asks for confirmation and removes only the reference. The user's file is never copied, moved or deleted by PlanVault.
+- Imports carry web resources only, because a URL means the same thing on every machine. File references are added in the app by pasting a path, or through MCP by a client running on the same machine, where the path means something.
 - Later extensions under consideration: attaching resources to stages and to knowledge entries as well as to projects.
 
 ## Further out (ideas, not committed)

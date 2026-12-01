@@ -249,6 +249,7 @@ export const projectResources = sqliteTable("project_resources", {
   mimeType: text("mime_type").notNull().default("application/octet-stream"),
   size: integer("size").notNull().default(0),
   relativePath: text("relative_path"),
+  localPath: text("local_path"),
   url: text("url"),
   note: text("note").notNull().default(""),
   addedAt: integer("added_at", { mode: "timestamp_ms" })

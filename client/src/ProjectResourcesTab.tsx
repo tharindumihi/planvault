@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, Link2 } from "lucide-react";
+import { FileText, FileWarning, Link2 } from "lucide-react";
 import { api, type ApiResponse } from "./api";
-import { ConfirmDelete, FormError, SectionTitle, formatDateTimeLabel, ghostBtn, inputCls, labelCls, primaryBtn, safeExternalUrl, smallGhostBtn } from "./ui";
+import { ConfirmDelete, FormError, SectionTitle, Sheet, formatDateTimeLabel, ghostBtn, inputCls, labelCls, primaryBtn, safeExternalUrl, smallGhostBtn } from "./ui";
 
 type Resource = ApiResponse<typeof api, "listProjectResources">["resources"][number];
+type Filter = "all" | "images" | "videos" | "files" | "links";
+type SortBy = "newest" | "oldest" | "name";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -12,238 +14,214 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function categoryOf(resource: Resource): Exclude<Filter, "all"> {
+  if (resource.kind === "web") return "links";
+  if (resource.mimeType.startsWith("image/")) return "images";
+  if (resource.mimeType.startsWith("video/")) return "videos";
+  return "files";
+}
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toUpperCase() : "FILE";
+}
+
+function domainOf(url: string | null): string {
+  if (!url) return "";
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "images", label: "Images" },
+  { key: "videos", label: "Videos" },
+  { key: "files", label: "Files" },
+  { key: "links", label: "Links" },
+];
+
 export function ProjectResourcesTab({ projectId }: { projectId: number }) {
   const queryClient = useQueryClient();
-  const fileInput = useRef<HTMLInputElement | null>(null);
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [note, setNote] = useState("");
-  const [fileNote, setFileNote] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sortBy, setSortBy] = useState<SortBy>("newest");
+  const [sheet, setSheet] = useState<"file" | "link" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name" | "type">("newest");
+  const [path, setPath] = useState("");
+  const [fileName, setFileName] = useState("");
+  const [fileNote, setFileNote] = useState("");
+  const [linkName, setLinkName] = useState("");
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkNote, setLinkNote] = useState("");
   const [preview, setPreview] = useState<Resource | null>(null);
   const previewDialog = useRef<HTMLDialogElement | null>(null);
+
   const resources = useQuery({
     queryKey: ["projectResources", projectId],
     queryFn: () => api.listProjectResources({ projectId }),
   });
+  const all = resources.data?.resources ?? [];
+  const counts: Record<Filter, number> = {
+    all: all.length,
+    images: all.filter((r) => categoryOf(r) === "images").length,
+    videos: all.filter((r) => categoryOf(r) === "videos").length,
+    files: all.filter((r) => categoryOf(r) === "files").length,
+    links: all.filter((r) => categoryOf(r) === "links").length,
+  };
+  const totalSize = all.filter((r) => r.kind === "file").reduce((sum, r) => sum + r.size, 0);
+  const visible = all
+    .filter((r) => filter === "all" || categoryOf(r) === filter)
+    .toSorted((a, b) => {
+      if (sortBy === "newest") return b.addedAt.localeCompare(a.addedAt) || b.id - a.id;
+      if (sortBy === "oldest") return a.addedAt.localeCompare(b.addedAt) || a.id - b.id;
+      return a.name.localeCompare(b.name);
+    });
+
   useEffect(() => {
     const dialog = previewDialog.current;
     if (!dialog) return;
     if (preview && !dialog.open) dialog.showModal();
     else if (!preview && dialog.open) dialog.close();
   }, [preview]);
-  const sortedResources = (resources.data?.resources ?? []).toSorted((a, b) => {
-    if (sortBy === "newest") return b.addedAt.localeCompare(a.addedAt) || b.id - a.id;
-    if (sortBy === "oldest") return a.addedAt.localeCompare(b.addedAt) || a.id - b.id;
-    if (sortBy === "type") return a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name);
-    return a.name.localeCompare(b.name);
-  });
-  const images = sortedResources.filter((resource) => resource.kind === "file" && resource.mimeType.startsWith("image/"));
-  const videos = sortedResources.filter((resource) => resource.kind === "file" && resource.mimeType.startsWith("video/"));
-  const webLinks = sortedResources.filter((resource) => resource.kind === "web");
-  const files = sortedResources.filter((resource) => resource.kind === "file" && !resource.mimeType.startsWith("image/") && !resource.mimeType.startsWith("video/"));
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["projectResources", projectId] });
 
-  const addLink = useMutation({
-    mutationFn: () => api.createWebResource({ projectId, name: name.trim(), url: url.trim(), note: note.trim() }),
-    onSuccess: () => { refresh(); setName(""); setUrl(""); setNote(""); setFormError(null); },
-    onError: (error) => setFormError(error instanceof Error ? error.message : "Could not add the link."),
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["projectResources", projectId] });
+  const onError = (error: unknown) => setFormError(error instanceof Error ? error.message : "Something went wrong.");
+
+  const addFile = useMutation({
+    mutationFn: () => api.createFileReference({
+      projectId,
+      path: path.trim(),
+      name: fileName.trim() || undefined,
+      note: fileNote.trim(),
+    }),
+    onSuccess: () => { refresh(); setSheet(null); setPath(""); setFileName(""); setFileNote(""); setFormError(null); },
+    onError,
   });
-  const upload = useMutation({
-    mutationFn: async (file: File) => {
-      if (file.size > 100 * 1024 * 1024) throw new Error("Files must be 100 MB or smaller.");
-      const body = new FormData();
-      body.set("projectId", String(projectId));
-      body.set("note", fileNote.trim());
-      body.set("file", file);
-      const response = await fetch("/attachments/upload", { method: "POST", body });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? "Upload failed.");
-    },
-    onSuccess: () => { refresh(); setFileNote(""); if (fileInput.current) fileInput.current.value = ""; setFormError(null); },
-    onError: (error) => setFormError(error instanceof Error ? error.message : "Upload failed."),
+  const addLink = useMutation({
+    mutationFn: () => api.createWebResource({ projectId, name: linkName.trim(), url: linkUrl.trim(), note: linkNote.trim() }),
+    onSuccess: () => { refresh(); setSheet(null); setLinkName(""); setLinkUrl(""); setLinkNote(""); setFormError(null); },
+    onError,
   });
   const remove = useMutation({
-    mutationFn: async (resource: Resource) => {
-      const response = resource.kind === "file"
-        ? await fetch(`/attachments/${resource.id}/delete`, { method: "POST" })
-        : await api.deleteProjectResource({ id: resource.id }).then(() => null);
-      if (response && !response.ok) {
-        const result = await response.json() as { error?: string };
-        throw new Error(result.error ?? "Could not remove this resource.");
-      }
-    },
+    mutationFn: (resource: Resource) => api.deleteProjectResource({ id: resource.id }),
     onSuccess: (_data, resource) => {
       refresh();
       if (preview?.id === resource.id) setPreview(null);
     },
-    onError: (error) => setFormError(error instanceof Error ? error.message : "Could not remove this resource."),
+    onError,
   });
 
-  const submitLink = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFormError(null);
-    addLink.mutate();
-  };
+  const submitFile = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setFormError(null); addFile.mutate(); };
+  const submitLink = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setFormError(null); addLink.mutate(); };
+  const openSheet = (which: "file" | "link") => { setFormError(null); setSheet(which); };
 
   return (
-    <section aria-label="Attachments and resources">
-      <SectionTitle level={2}>Attachments and resources</SectionTitle>
-      <p className="mb-4 max-w-[75ch] text-sm text-[var(--dim)]">
-        Attach local copies of files, or save a web link. Removing a file deletes only PlanVault’s managed copy.
-      </p>
-
-      <div className="mb-6 grid gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 lg:grid-cols-2">
+    <section aria-label="Project resources">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-sm font-bold text-[var(--text)]">Attach a file</h3>
-          <p className="mt-1 text-xs text-[var(--dim)]">Up to 100 MB. PlanVault stores its own copy beside the database.</p>
-          <label htmlFor={`resource-file-${projectId}`} className={`${ghostBtn} mt-3 cursor-pointer`}>
-            {upload.isPending ? "Attaching…" : "Choose file"}
-          </label>
-          <input
-            ref={fileInput}
-            id={`resource-file-${projectId}`}
-            className="sr-only"
-            type="file"
-            disabled={upload.isPending}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              if (file) upload.mutate(file);
-            }}
-          />
-          <label className={`${labelCls} mt-3`} htmlFor={`resource-file-note-${projectId}`}>File note (optional)</label>
-          <input id={`resource-file-note-${projectId}`} className={inputCls} maxLength={1000} value={fileNote} onChange={(event) => setFileNote(event.target.value)} />
+          <SectionTitle level={2}>Resources</SectionTitle>
+          <p className="max-w-[75ch] text-sm text-[var(--dim)]">
+            Files are references to their place on this PC - PlanVault stores only the path and never copies, moves or deletes your files.
+            {all.length > 0 && <>{" "}{all.length} saved{totalSize > 0 ? `, ${formatBytes(totalSize)} of files` : ""}.</>}
+          </p>
         </div>
-        <form className="grid gap-2" onSubmit={submitLink}>
-          <h3 className="font-display text-sm font-bold text-[var(--text)]">Add a web resource</h3>
-          <label className={labelCls} htmlFor={`resource-name-${projectId}`}>Title</label>
-          <input id={`resource-name-${projectId}`} className={inputCls} required maxLength={255} value={name} onChange={(event) => setName(event.target.value)} />
-          <label className={labelCls} htmlFor={`resource-url-${projectId}`}>Web address</label>
-          <input id={`resource-url-${projectId}`} className={inputCls} required type="url" inputMode="url" maxLength={2000} placeholder="https://example.com" value={url} onChange={(event) => setUrl(event.target.value)} />
-          <label className={labelCls} htmlFor={`resource-note-${projectId}`}>Note (optional)</label>
-          <input id={`resource-note-${projectId}`} className={inputCls} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
-          <button type="submit" className={`${primaryBtn} mt-1 justify-self-start`} disabled={addLink.isPending}>Save link</button>
-        </form>
-        <div className="lg:col-span-2">
-          <FormError message={formError} />
-          {upload.isPending && <p role="status" className="text-sm text-[var(--dim)]">Copying the file into PlanVault…</p>}
+        <div className="flex shrink-0 gap-2">
+          <button type="button" className={ghostBtn} onClick={() => openSheet("file")}>Add file</button>
+          <button type="button" className={primaryBtn} onClick={() => openSheet("link")}>Add link</button>
         </div>
       </div>
 
-      {resources.isPending ? <p className="text-sm text-[var(--dim)]">Loading resources…</p> : null}
-      {resources.isError ? <p role="alert" className="text-sm text-[var(--danger)]">Could not load this project’s resources.</p> : null}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-sm font-bold text-[var(--text)]">Project resources <span className="font-normal text-[var(--dim)]">({sortedResources.length})</span></h3>
-        <label className="flex items-center gap-2 text-sm text-[var(--dim)]">
-          <span>Sort by</span>
-          <select className={`${inputCls} w-auto`} value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}>
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="name">Name A–Z</option>
-            <option value="type">Resource type</option>
-          </select>
-        </label>
-      </div>
-      {sortedResources.length === 0 && !resources.isPending && (
-        <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">No attachments or links yet.</p>
-      )}
-      {images.length > 0 && (
-        <section aria-labelledby={`resource-images-${projectId}`} className="mb-7">
-          <h3 id={`resource-images-${projectId}`} className="mb-3 font-display text-base font-bold text-[var(--text)]">Images <span className="text-sm font-normal text-[var(--dim)]">({images.length})</span></h3>
-          <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-8">
-            {images.map((resource) => (
-              <li key={resource.id}>
-                <article className="min-w-0 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]">
-                  <button type="button" className="block aspect-square w-full overflow-hidden bg-[var(--surface-alt)]" aria-label={`View image: ${resource.name}`} onClick={() => setPreview(resource)}>
-                    <img src={`/attachments/${resource.id}/content`} alt="" width={800} height={800} loading="lazy" decoding="async" className="block h-full w-full object-cover transition-transform duration-200 hover:scale-[1.03]" />
-                  </button>
-                  <h4 className="truncate px-2 py-1.5 text-xs font-medium text-[var(--text)]" title={resource.name}>{resource.name}</h4>
-                </article>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {resources.isPending ? <p className="mt-4 text-sm text-[var(--dim)]">Loading resources...</p> : null}
+      {resources.isError ? <p role="alert" className="mt-4 text-sm text-[var(--danger)]">Could not load this project's resources.</p> : null}
+
+      {!resources.isPending && all.length === 0 && (
+        <p className="mt-4 rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
+          No resources yet. Add a file by its path on this PC, or save a web link.
+        </p>
       )}
 
-      {videos.length > 0 && (
-        <section aria-labelledby={`resource-videos-${projectId}`} className="mb-7">
-          <h3 id={`resource-videos-${projectId}`} className="mb-3 font-display text-base font-bold text-[var(--text)]">Videos <span className="text-sm font-normal text-[var(--dim)]">({videos.length})</span></h3>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {videos.map((resource) => (
-              <li key={resource.id}>
-                <article className="overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
-                  <video className="block aspect-video w-full bg-black object-contain" controls preload="metadata" width={800} height={450} aria-label={resource.name}>
-                    <source src={`/attachments/${resource.id}/content`} type={resource.mimeType} />
-                    Your browser does not support this video.
-                  </video>
-                  <div className="p-3">
-                    <h4 className="break-words font-semibold text-[var(--text)]">{resource.name}</h4>
-                    <p className="mt-1 text-xs text-[var(--dim)]">{formatBytes(resource.size)} · {formatDateTimeLabel(resource.addedAt)}</p>
-                    {resource.note && <p className="mt-2 text-sm text-[var(--dim)]">{resource.note}</p>}
-                    <footer className="mt-3 border-t border-[var(--border)] pt-3">
-                      <a className={smallGhostBtn} href={`/attachments/${resource.id}/content`}>Download video</a>
-                      <ConfirmDelete label="Remove video" pending={remove.isPending} onConfirm={() => remove.mutate(resource)} />
-                    </footer>
-                  </div>
-                </article>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {all.length > 0 && (
+        <>
+          <div className="mt-5 mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter resources">
+              {FILTERS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                  className={filter === key
+                    ? "rounded-full border border-transparent bg-[var(--accent)] px-3 py-1 text-sm font-semibold text-[var(--accent-ink)]"
+                    : "rounded-full border border-[var(--border)] px-3 py-1 text-sm text-[var(--dim)] hover:text-[var(--text)]"}
+                >
+                  {label} <span className="opacity-70">({counts[key]})</span>
+                </button>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-sm text-[var(--dim)]">
+              <span>Sort</span>
+              <select className={`${inputCls} w-auto`} value={sortBy} onChange={(event) => setSortBy(event.target.value as SortBy)}>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name">Name A-Z</option>
+              </select>
+            </label>
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="text-sm text-[var(--dim)]">Nothing in this view.</p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map((resource) => (
+                <ResourceCard key={resource.id} resource={resource} onPreview={() => setPreview(resource)} onRemove={() => remove.mutate(resource)} removing={remove.isPending} />
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
-      {files.length > 0 && (
-        <section aria-labelledby={`resource-files-${projectId}`} className="mb-7">
-          <h3 id={`resource-files-${projectId}`} className="mb-3 font-display text-base font-bold text-[var(--text)]">Files and documents <span className="text-sm font-normal text-[var(--dim)]">({files.length})</span></h3>
-          <ul className="space-y-2">
-            {files.map((resource) => (
-              <li key={resource.id}>
-                <article className="flex min-w-0 flex-wrap items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                  <FileText size={24} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
-                  <div className="min-w-0 flex-1">
-                    <h4 className="break-words font-semibold text-[var(--text)]">{resource.name}</h4>
-                    <p className="mt-1 text-xs text-[var(--dim)]">{formatBytes(resource.size)} · {resource.mimeType} · {formatDateTimeLabel(resource.addedAt)}</p>
-                    {resource.note && <p className="mt-1 text-sm text-[var(--dim)]">{resource.note}</p>}
-                  </div>
-                  <footer className="flex flex-wrap items-center gap-2">
-                    <a className={smallGhostBtn} href={`/attachments/${resource.id}/content`}>Open or download</a>
-                    <ConfirmDelete label="Remove file" pending={remove.isPending} onConfirm={() => remove.mutate(resource)} />
-                  </footer>
-                </article>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {sheet === "file" && (
+        <Sheet title="Add a file reference" onClose={() => setSheet(null)}>
+          <form className="grid gap-2" onSubmit={submitFile}>
+            <p className="text-sm text-[var(--dim)]">
+              Paste the full path to a file on this PC. PlanVault stores only the path - the file stays where it is.
+              If you later move or rename it, the reference will show as not found until you add it again.
+            </p>
+            <label className={labelCls} htmlFor="resource-path">File path</label>
+            <input id="resource-path" className={inputCls} required maxLength={2000} placeholder="C:\Users\you\Documents\quote.pdf" value={path} onChange={(event) => setPath(event.target.value)} />
+            <label className={labelCls} htmlFor="resource-file-name">Display name (optional)</label>
+            <input id="resource-file-name" className={inputCls} maxLength={255} placeholder="Defaults to the file name" value={fileName} onChange={(event) => setFileName(event.target.value)} />
+            <label className={labelCls} htmlFor="resource-file-note">Note (optional)</label>
+            <input id="resource-file-note" className={inputCls} maxLength={1000} value={fileNote} onChange={(event) => setFileNote(event.target.value)} />
+            <FormError message={formError} />
+            <div className="mt-1 flex gap-2">
+              <button type="submit" className={primaryBtn} disabled={addFile.isPending}>{addFile.isPending ? "Adding..." : "Add reference"}</button>
+              <button type="button" className={ghostBtn} onClick={() => setSheet(null)}>Cancel</button>
+            </div>
+          </form>
+        </Sheet>
       )}
 
-      {webLinks.length > 0 && (
-        <section aria-labelledby={`resource-links-${projectId}`} className="mb-7">
-          <h3 id={`resource-links-${projectId}`} className="mb-3 font-display text-base font-bold text-[var(--text)]">Web links <span className="text-sm font-normal text-[var(--dim)]">({webLinks.length})</span></h3>
-          <ul className="space-y-2">
-            {webLinks.map((resource) => {
-              const safeUrl = safeExternalUrl(resource.url);
-              return (
-                <li key={resource.id}>
-                  <article className="flex min-w-0 flex-wrap items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                    <Link2 size={24} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
-                    <div className="min-w-0 flex-1">
-                      <h4 className="break-words font-semibold text-[var(--text)]">{resource.name}</h4>
-                      {safeUrl && <p className="mt-1 break-all text-xs text-[var(--dim)]">{safeUrl}</p>}
-                      {resource.note && <p className="mt-1 text-sm text-[var(--dim)]">{resource.note}</p>}
-                      <p className="mt-1 text-xs text-[var(--dim)]">Added {formatDateTimeLabel(resource.addedAt)}</p>
-                    </div>
-                    <footer className="flex flex-wrap items-center gap-2">
-                      {safeUrl && <a className={smallGhostBtn} href={safeUrl} target="_blank" rel="noopener noreferrer">Open link</a>}
-                      <ConfirmDelete label="Remove link" pending={remove.isPending} onConfirm={() => remove.mutate(resource)} />
-                    </footer>
-                  </article>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+      {sheet === "link" && (
+        <Sheet title="Add a web link" onClose={() => setSheet(null)}>
+          <form className="grid gap-2" onSubmit={submitLink}>
+            <label className={labelCls} htmlFor="resource-link-name">Title</label>
+            <input id="resource-link-name" className={inputCls} required maxLength={255} value={linkName} onChange={(event) => setLinkName(event.target.value)} />
+            <label className={labelCls} htmlFor="resource-link-url">Web address</label>
+            <input id="resource-link-url" className={inputCls} required type="url" inputMode="url" maxLength={2000} placeholder="https://example.com" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} />
+            <label className={labelCls} htmlFor="resource-link-note">Note (optional)</label>
+            <input id="resource-link-note" className={inputCls} maxLength={1000} value={linkNote} onChange={(event) => setLinkNote(event.target.value)} />
+            <FormError message={formError} />
+            <div className="mt-1 flex gap-2">
+              <button type="submit" className={primaryBtn} disabled={addLink.isPending}>{addLink.isPending ? "Saving..." : "Save link"}</button>
+              <button type="button" className={ghostBtn} onClick={() => setSheet(null)}>Cancel</button>
+            </div>
+          </form>
+        </Sheet>
       )}
+
       <dialog ref={previewDialog} onClose={() => setPreview(null)} aria-labelledby="resource-image-title" className="m-auto max-h-[90dvh] max-w-[min(94vw,72rem)] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--text)] shadow-2xl backdrop:bg-black/75">
         {preview && <figure>
           <div className="mb-2 flex items-start justify-between gap-3">
@@ -253,11 +231,89 @@ export function ProjectResourcesTab({ projectId }: { projectId: number }) {
           <img src={`/attachments/${preview.id}/content`} alt={preview.name} width={1600} height={1200} decoding="async" className="block max-h-[78dvh] max-w-full object-contain" />
           {preview.note && <figcaption className="mt-2 text-sm text-[var(--dim)]">{preview.note}</figcaption>}
           <footer className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border)] pt-3">
-            <ConfirmDelete label="Remove image" pending={remove.isPending} onConfirm={() => remove.mutate(preview)} />
+            <ConfirmDelete label="Remove" confirmLabel="Tap again to remove" pending={remove.isPending} onConfirm={() => remove.mutate(preview)} />
             <form method="dialog"><button type="submit" className={smallGhostBtn}>Close preview</button></form>
           </footer>
         </figure>}
       </dialog>
     </section>
+  );
+}
+
+function ResourceCard({ resource, onPreview, onRemove, removing }: {
+  resource: Resource;
+  onPreview: () => void;
+  onRemove: () => void;
+  removing?: boolean;
+}) {
+  const category = categoryOf(resource);
+  const safeUrl = resource.kind === "web" ? safeExternalUrl(resource.url) : null;
+  const contentUrl = `/attachments/${resource.id}/content`;
+
+  return (
+    <li>
+      <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+        {category === "images" && resource.available && (
+          <button type="button" className="block aspect-[4/3] w-full overflow-hidden bg-[var(--surface-alt)]" aria-label={`View image: ${resource.name}`} onClick={onPreview}>
+            <img src={contentUrl} alt="" width={800} height={600} loading="lazy" decoding="async" className="block h-full w-full object-cover transition-transform duration-200 hover:scale-[1.03]" />
+          </button>
+        )}
+        {category === "videos" && resource.available && (
+          <video className="block aspect-video w-full bg-black object-contain" controls preload="metadata" width={800} height={450} aria-label={resource.name}>
+            <source src={contentUrl} type={resource.mimeType} />
+            Your browser does not support this video.
+          </video>
+        )}
+        {resource.kind === "file" && !resource.available && (
+          <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-[var(--surface-alt)] p-4 text-center">
+            <FileWarning size={30} aria-hidden="true" className="text-[var(--danger)]" />
+            <p className="text-sm font-semibold text-[var(--text)]">File not found</p>
+            <p className="max-w-full break-all text-xs text-[var(--dim)]">{resource.localPath ?? "Its saved location is empty."}</p>
+          </div>
+        )}
+        {category === "files" && resource.available && (
+          <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-[var(--surface-alt)] p-4">
+            <FileText size={34} aria-hidden="true" className="text-[var(--dim)]" />
+            <span className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-[var(--dim)]">{extensionOf(resource.name)}</span>
+          </div>
+        )}
+        {category === "links" && (
+          <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-[var(--surface-alt)] p-4">
+            <Link2 size={34} aria-hidden="true" className="text-[var(--dim)]" />
+            <span className="max-w-full truncate text-xs text-[var(--dim)]">{domainOf(resource.url)}</span>
+          </div>
+        )}
+
+        <div className="flex flex-1 flex-col p-3">
+          <h4 className="break-words font-semibold text-[var(--text)]">{resource.name}</h4>
+          <p className="mt-1 text-xs text-[var(--dim)]">
+            {resource.kind === "web"
+              ? `Web link · Added ${formatDateTimeLabel(resource.addedAt)}`
+              : `${formatBytes(resource.size)} · ${formatDateTimeLabel(resource.addedAt)}`}
+          </p>
+          {resource.kind === "file" && resource.available && resource.localPath && (
+            <p className="mt-1 break-all text-[11px] text-[var(--dim)]">{resource.localPath}</p>
+          )}
+          {resource.kind === "web" && safeUrl && (
+            <p className="mt-1 break-all text-xs text-[var(--dim)]">{safeUrl}</p>
+          )}
+          {resource.note && <p className="mt-2 text-sm text-[var(--dim)]">{resource.note}</p>}
+          <footer className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+            {category === "images" && resource.available && (
+              <button type="button" className={smallGhostBtn} onClick={onPreview}>View</button>
+            )}
+            {resource.kind === "file" && resource.available && category !== "images" && (
+              <a className={smallGhostBtn} href={contentUrl}>Open</a>
+            )}
+            {resource.kind === "web" && safeUrl && (
+              <a className={smallGhostBtn} href={safeUrl} target="_blank" rel="noopener noreferrer">Open link</a>
+            )}
+            <span className="ms-auto">
+              <ConfirmDelete label="Remove" confirmLabel="Tap again to remove" pending={removing} onConfirm={onRemove} />
+            </span>
+          </footer>
+        </div>
+      </article>
+    </li>
   );
 }

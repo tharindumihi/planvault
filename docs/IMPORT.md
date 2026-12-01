@@ -140,7 +140,7 @@ server schema, and all lengths below are maximums in characters.
 
 ### Web resources
 
-The optional `resources` array saves HTTP/HTTPS links on the imported project. Each item has `name`, `url`, and optional `note` (up to 1000 characters). Local files cannot be imported; attach them through the project’s Resources tab so PlanVault can copy them into managed storage.
+The optional `resources` array saves HTTP/HTTPS links on the imported project. Each item has `name`, `url`, and optional `note` (up to 1000 characters). Local files cannot be imported; add them through the project's Resources tab as references (PlanVault stores the file's path and never copies the file), or with the createFileReference MCP tool from a client on the same machine.
 
 ### Enums
 

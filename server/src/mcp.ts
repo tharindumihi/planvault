@@ -102,11 +102,13 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
   deleteProject:
     "Delete a project together with its stages, equipment, checklists, decisions and flow data. This cannot be undone.",
   listProjectResources:
-    "List file attachments and web links saved on one project. Local file contents are opened through the PlanVault web app.",
+    "List the resources saved on one project: references to files on this machine and web links. File contents are opened through the PlanVault web app.",
   createWebResource:
     "Save an HTTP or HTTPS page link to a project as a resource.",
+  createFileReference:
+    "Register a reference to a file on this machine on a project. Pass the file's absolute path; PlanVault stores only the path, size and type - the file is never copied, moved or deleted.", 
   deleteProjectResource:
-    "Remove a saved web link from a project. Local file attachments can only be removed in the web app so their managed copies are deleted safely.",
+    "Remove a resource from a project. Removing a file reference never deletes the file on disk; removing a legacy managed copy deletes that copy.",
   markExtracted:
     "Stamp a project with the time its source chat was last extracted/filed, and how many source chats it has.",
   createStage: "Add a stage to a project's roadmap.",

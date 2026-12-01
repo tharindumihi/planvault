@@ -13,7 +13,7 @@ import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk"
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { unlink } from "node:fs/promises";
-import { resolveResourceFile } from "./resource-storage";
+import { inspectLocalFile, resolveResourceFile, resourceAvailable } from "./resource-storage";
 import * as schema from "./schema";
 
 // The project's Development Stage (stored in the `status` column).
@@ -182,6 +182,8 @@ const projectResourceSummary = z.object({
   mimeType: z.string(),
   size: z.number(),
   url: z.string().nullable(),
+  localPath: z.string().nullable(),
+  available: z.boolean(),
   note: z.string(),
   addedAt: z.string(),
 });
@@ -1382,8 +1384,12 @@ export const Actions = {
       const rows = await db.select().from(schema.projectResources)
         .where(eq(schema.projectResources.projectId, args.projectId))
         .orderBy(asc(schema.projectResources.addedAt), asc(schema.projectResources.id));
-      return { resources: rows.map(({ id, projectId, kind, name, mimeType, size, url, note, addedAt }) => ({
-        id, projectId, kind, name, mimeType, size, url, note, addedAt: addedAt.toISOString(),
+      return { resources: rows.map((row) => ({
+        id: row.id, projectId: row.projectId, kind: row.kind, name: row.name,
+        mimeType: row.mimeType, size: row.size, url: row.url,
+        localPath: row.localPath,
+        available: row.kind === "web" ? true : resourceAvailable(row),
+        note: row.note, addedAt: row.addedAt.toISOString(),
       })) };
     },
   }),
@@ -1408,8 +1414,36 @@ export const Actions = {
     },
   }),
 
+  createFileReference: defineAction({
+    description: "Registers a reference to a file on this machine on a project. PlanVault stores only the file's path, size and type - the file itself is never copied, moved or deleted by PlanVault.",
+    request: z.object({
+      projectId: z.number().int().positive(),
+      path: z.string().trim().min(1).max(2000),
+      name: z.string().trim().max(255).optional(),
+      note: z.string().max(1000).default(""),
+    }),
+    response: idResponse,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [project] = await db.select({ id: schema.projects.id }).from(schema.projects)
+        .where(eq(schema.projects.id, args.projectId));
+      if (!project) throw new Error("Project not found.");
+      const info = inspectLocalFile(args.path.replace(/^["']|["']$/g, ""));
+      if (!info) throw new Error(`File not found: ${args.path}`);
+      const [created] = await db.insert(schema.projectResources).values({
+        projectId: args.projectId, kind: "file",
+        name: (args.name && args.name.trim()) || info.name,
+        mimeType: info.mimeType, size: info.size,
+        localPath: info.path, note: args.note,
+      }).returning({ id: schema.projectResources.id });
+      if (!created) throw new Error("Could not add the file reference.");
+      ctx.invalidateQueries();
+      return { id: created.id };
+    },
+  }),
+
   deleteProjectResource: defineAction({
-    description: "Removes a web resource from a project. Local files must be removed through the app so the managed copy is deleted too.",
+    description: "Removes a resource from a project. Removing a file reference deletes only the reference - the file on disk is never touched. Removing a legacy managed copy deletes that copy too.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
@@ -1417,8 +1451,11 @@ export const Actions = {
       const [resource] = await db.select().from(schema.projectResources)
         .where(eq(schema.projectResources.id, args.id));
       if (!resource) return { ok: true };
-      if (resource.kind === "file") throw new Error("Remove local files from the project Resources tab.");
       await db.delete(schema.projectResources).where(eq(schema.projectResources.id, args.id));
+      if (resource.kind === "file" && resource.relativePath) {
+        const copyPath = resolveResourceFile(resource.relativePath);
+        if (copyPath) await unlink(copyPath).catch(() => {});
+      }
       ctx.invalidateQueries();
       return { ok: true };
     },
@@ -1683,7 +1720,7 @@ export const Actions = {
 
   importProject: defineAction({
     description:
-      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, HTTP/HTTPS web resources, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import. Local files can only be added in the web app.",
+      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, HTTP/HTTPS web resources, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import. Local files are added separately as references with createFileReference - imports carry web resources only.",
     request: z.object({
       name: z.string().trim().min(1).max(200),
       idea: z.string().max(500).default(""),
