@@ -102,9 +102,9 @@ export function KbDetailBody({ entry }: { entry: KbEntry }) {
           >
             {s.heading && (
               <div className="border-b border-[var(--border)] bg-[var(--surface-alt)] px-4 py-2.5">
-                <h4 className="font-display text-xs font-extrabold uppercase tracking-widest text-[var(--text)]">
+                <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-[var(--text)]">
                   {s.heading}
-                </h4>
+                </h2>
               </div>
             )}
             <div className="p-4">
@@ -322,6 +322,7 @@ export function KbView({
   return (
     <div>
       <SectionTitle
+        level={1}
         right={
           <button type="button" className={smallGhostBtn} onClick={() => setForm({})}>
             + Add knowledge
@@ -355,7 +356,9 @@ export function KbView({
             ))}
             <option value="none">General - not linked to a project</option>
           </select>
-          <input className={inputCls} type="search" aria-label="Search knowledge base" placeholder="Search knowledge - title or body…" value={kbQuery} onChange={(e) => setKbQuery(e.target.value)} />
+          <search aria-label="Search knowledge base">
+            <input className={inputCls} type="search" aria-label="Search knowledge base" placeholder="Search knowledge - title or body…" value={kbQuery} onChange={(e) => setKbQuery(e.target.value)} />
+          </search>
           {filteredEntries.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 flex-1 text-sm text-[var(--dim)]" role="status">

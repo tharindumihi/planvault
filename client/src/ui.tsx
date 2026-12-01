@@ -34,12 +34,21 @@ export const smallGhostBtn =
 export const dangerBtn =
   "inline-flex items-center justify-center rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--danger)] min-h-11";
 
-export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function SectionTitle({
+  children,
+  right,
+  level = 2,
+}: {
+  children: ReactNode;
+  right?: ReactNode;
+  level?: 1 | 2;
+}) {
+  const Heading = level === 1 ? "h1" : "h2";
   return (
     <div className="mt-10 mb-4 flex flex-wrap items-end justify-between gap-3 border-b-2 border-[var(--text)] pb-2">
-      <h2 className="font-display text-xl font-extrabold tracking-tight text-[var(--text)]">
+      <Heading className="font-display text-xl font-extrabold tracking-tight text-[var(--text)]">
         {children}
-      </h2>
+      </Heading>
       {right}
     </div>
   );
@@ -182,10 +191,22 @@ export function Sheet({
   );
 }
 
-export function FormError({ message }: { message: string | null }) {
+export function FormError({
+  message,
+  id,
+  announce = true,
+}: {
+  message: string | null;
+  id?: string;
+  announce?: boolean;
+}) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-2 text-sm font-semibold text-[var(--danger)]">
+    <p
+      id={id}
+      role={announce ? "alert" : undefined}
+      className="mt-2 text-sm font-semibold text-[var(--danger)]"
+    >
       {message}
     </p>
   );

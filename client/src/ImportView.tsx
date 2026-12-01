@@ -131,7 +131,7 @@ export function ImportView({
 
   return (
     <section>
-      <SectionTitle>Import a project</SectionTitle>
+      <SectionTitle level={1}>Import a project</SectionTitle>
       <p className="max-w-2xl text-sm leading-relaxed text-[var(--dim)]">
         Plan a project in any AI chat (ChatGPT, Claude, or another), then file
         it here as a complete project - stages, checklists, equipment,
@@ -139,9 +139,9 @@ export function ImportView({
         your chat, paste the JSON it answers with below, and press Import.
       </p>
 
-      <h3 className="mt-8 mb-2 font-display text-base font-bold tracking-tight text-[var(--text)]">
+      <h2 id="import-prompt-title" className="mt-8 mb-2 font-display text-base font-bold tracking-tight text-[var(--text)]">
         Step 1 - Copy this prompt into your AI chat
-      </h3>
+      </h2>
       <p className="mb-2 max-w-2xl text-sm text-[var(--dim)]">
         Paste it at the end of the conversation where you planned the project.
         The AI will answer with a single JSON object in the PlanVault import
@@ -149,7 +149,14 @@ export function ImportView({
         repository.
       </p>
       <div className="max-w-3xl">
-        <pre className={codeBlockCls}>{IMPORT_PROMPT}</pre>
+        <pre
+          role="region"
+          aria-labelledby="import-prompt-title"
+          tabIndex={0}
+          className={codeBlockCls}
+        >
+          <code>{IMPORT_PROMPT}</code>
+        </pre>
         <div className="mt-2 flex items-center gap-2">
           <button type="button" className={primaryBtn} onClick={copyPrompt}>
             {promptCopied ? (
@@ -163,9 +170,9 @@ export function ImportView({
         </div>
       </div>
 
-      <h3 className="mt-10 mb-2 font-display text-base font-bold tracking-tight text-[var(--text)]">
+      <h2 id="import-example-title" className="mt-10 mb-2 font-display text-base font-bold tracking-tight text-[var(--text)]">
         Step 2 - Paste the JSON and import
-      </h3>
+      </h2>
       <div className="max-w-3xl">
         <label className={labelCls} htmlFor="import-json">
           Project JSON
@@ -271,9 +278,9 @@ export function ImportView({
         )}
       </div>
 
-      <h3 className="mt-10 mb-2 font-display text-base font-bold tracking-tight text-[var(--text)]">
+      <h2 className="mt-10 mb-2 font-display text-base font-bold tracking-tight text-[var(--text)]">
         Example
-      </h3>
+      </h2>
       <div className="max-w-3xl">
         <button
           type="button"
@@ -290,7 +297,14 @@ export function ImportView({
         </button>
         {exampleOpen && (
           <div className="mt-2">
-            <pre className={codeBlockCls}>{EXAMPLE_IMPORT_JSON}</pre>
+            <pre
+              role="region"
+              aria-labelledby="import-example-title"
+              tabIndex={0}
+              className={codeBlockCls}
+            >
+              <code>{EXAMPLE_IMPORT_JSON}</code>
+            </pre>
             <button
               type="button"
               className={`${smallGhostBtn} mt-2`}

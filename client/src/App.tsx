@@ -174,7 +174,13 @@ export function App() {
   return (
     <div className="min-h-screen bg-[var(--bg)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <main className="w-full px-4 pb-10 sm:px-6 lg:px-8">
+      <a
+        href="#main-content"
+        className="sr-only fixed left-3 top-3 z-50 rounded-md bg-[var(--surface)] px-3 py-2 font-semibold text-[var(--text)] shadow focus:not-sr-only"
+      >
+        Skip to content
+      </a>
+      <header>
         {/* Tab bar: STICKY at the top so Projects / Actions / Buy list /
             Knowledge stay reachable while scrolling. The search bar sits
             BELOW it in normal flow and scrolls away with the page. */}
@@ -200,16 +206,20 @@ export function App() {
             </button>
           </div>
         </nav>
+      </header>
+      <main id="main-content" tabIndex={-1} className="w-full px-4 pb-10 sm:px-6 lg:px-8">
         {tab === "projects" && projectId === null && (
-          <input
-            className={`${inputCls} mt-1.5`}
-            type="search"
-            {...FIELDS.search.query}
-            aria-label="Search projects, stages, equipment and knowledge"
-            placeholder="Search everything - a project, a stage, a piece of gear…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <search aria-label="Search projects">
+            <input
+              className={`${inputCls} mt-1.5`}
+              type="search"
+              {...FIELDS.search.query}
+              aria-label="Search projects, stages, equipment and knowledge"
+              placeholder="Search everything - a project, a stage, a piece of gear…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </search>
         )}
 
         {projectId !== null ? (
@@ -223,7 +233,7 @@ export function App() {
           <KbView projects={projectOptions} focusId={kbFocus} onOpenProject={openProject} />
         ) : tab === "actions" ? (
           <section>
-            <SectionTitle>Next actions - all projects</SectionTitle>
+            <SectionTitle level={1}>Next actions - all projects</SectionTitle>
             {overview.isPending && <p className="text-sm text-[var(--dim)]">Loading…</p>}
             {overview.data && (() => {
               const actionable = projects.filter((p) => !isClosedProject(p));
@@ -240,9 +250,9 @@ export function App() {
                   </p>
                   {blocked.length > 0 && (
                     <div>
-                      <h3 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
+                      <h2 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
                         <Pause size={14} strokeWidth={2.5} aria-hidden="true" /> Blocked / waiting on · {blocked.length}
-                      </h3>
+                      </h2>
                       <div className="space-y-2">
                         {blocked.map((p) => (
                           <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
@@ -256,9 +266,9 @@ export function App() {
                   )}
                   {overdue.length > 0 && (
                     <div>
-                      <h3 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
+                      <h2 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
                         <TriangleAlert size={14} strokeWidth={2.5} aria-hidden="true" /> Past target date · {overdue.length}
-                      </h3>
+                      </h2>
                       <div className="space-y-2">
                         {overdue.map((p) => (
                           <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
@@ -271,9 +281,9 @@ export function App() {
                     </div>
                   )}
                   <div>
-                    <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+                    <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
                       Next actions · {withNext.length}
-                    </h3>
+                    </h2>
                     {withNext.length === 0 ? (
                       <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
                         No next actions set yet. Open a project and set its one next step - it
@@ -299,9 +309,9 @@ export function App() {
                   </div>
                   {withoutNext.length > 0 && (
                     <div>
-                      <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+                      <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
                         No next action set · {withoutNext.length}
-                      </h3>
+                      </h2>
                       <div className="space-y-2">
                         {withoutNext.map((p) => (
                           <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
@@ -318,7 +328,7 @@ export function App() {
           </section>
         ) : tab === "buy" ? (
           <section>
-            <SectionTitle>Buy now - by project</SectionTitle>
+            <SectionTitle level={1}>Buy now - by project</SectionTitle>
             {overview.isPending && <p className="text-sm text-[var(--dim)]">Loading…</p>}
             {overview.data && (overview.data.totalBuyNowSpent > 0 || overview.data.totalBuyNowRemaining > 0) && (
               <div className="mb-4">
@@ -389,14 +399,16 @@ export function App() {
               return (
                 <>
                   <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_240px]">
-                    <input
-                      className={inputCls}
-                      type="search"
-                      aria-label="Search the buy list"
-                      placeholder="Search items - a name, supplier or stage…"
-                      value={buyQuery}
-                      onChange={(e) => setBuyQuery(e.target.value)}
-                    />
+                    <search aria-label="Search the buy list" className="min-w-0">
+                      <input
+                        className={inputCls}
+                        type="search"
+                        aria-label="Search the buy list"
+                        placeholder="Search items - a name, supplier or stage…"
+                        value={buyQuery}
+                        onChange={(e) => setBuyQuery(e.target.value)}
+                      />
+                    </search>
                     <span>
                       <label className="sr-only" htmlFor="buy-project-filter">
                         Show the buy list for one project
@@ -626,9 +638,9 @@ export function App() {
                   bucket.items.length === 0 ? null : (
                     <div key={bucket.key}>
                       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="font-display text-base font-bold tracking-tight text-[var(--text)]">
+                        <h2 className="font-display text-base font-bold tracking-tight text-[var(--text)]">
                           {bucket.title} · <span className="tnum">{money(bucket.total)}</span>
-                        </h3>
+                        </h2>
                         <p className="text-xs text-[var(--dim)]">{bucket.hint}</p>
                       </div>
                       <div className="divide-y divide-[var(--border)] overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
@@ -678,6 +690,7 @@ export function App() {
         ) : (
           <section>
             <SectionTitle
+              level={1}
               right={
                 <span className="flex flex-wrap items-center gap-2 sm:gap-3">
                   <button type="button" className={ghostBtn} onClick={() => setProjectForm(true)}>
@@ -1204,8 +1217,15 @@ function SearchResults({
   onOpenProject: (id: number) => void;
   onOpenKb: (id: number) => void;
 }) {
-  if (loading) return <p className="py-6 text-sm text-[var(--dim)]">Searching…</p>;
-  if (!data) return null;
+  if (loading) {
+    return (
+      <section>
+        <SectionTitle level={1}>Search results</SectionTitle>
+        <p className="py-6 text-sm text-[var(--dim)]">Searching…</p>
+      </section>
+    );
+  }
+  if (!data) return <SectionTitle level={1}>Search results</SectionTitle>;
   const total =
     data.projects.length +
     data.stages.length +
@@ -1214,24 +1234,28 @@ function SearchResults({
     data.kb.length;
   if (total === 0) {
     return (
-      <p className="py-6 text-sm text-[var(--dim)]">
-        Nothing matches &ldquo;{query}&rdquo; yet - not in projects, stages, equipment,
-        decisions or the knowledge base.
-      </p>
+      <section>
+        <SectionTitle level={1}>Search results</SectionTitle>
+        <p className="py-6 text-sm text-[var(--dim)]">
+          Nothing matches &ldquo;{query}&rdquo; yet - not in projects, stages, equipment,
+          decisions or the knowledge base.
+        </p>
+      </section>
     );
   }
   const row =
     "block w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left";
   return (
-    <div className="space-y-5 pt-2">
+    <section className="space-y-5 pt-2">
+      <SectionTitle level={1}>Search results</SectionTitle>
       <p className="text-sm text-[var(--dim)]">
         {total} match{total === 1 ? "" : "es"} for &ldquo;{query}&rdquo;
       </p>
       {data.projects.length > 0 && (
         <div>
-          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+          <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
             Projects
-          </h3>
+          </h2>
           <div className="space-y-2">
             {data.projects.map((p) => (
               <button key={p.id} type="button" className={row} onClick={() => onOpenProject(p.id)}>
@@ -1244,9 +1268,9 @@ function SearchResults({
       )}
       {data.stages.length > 0 && (
         <div>
-          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+          <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
             Stages
-          </h3>
+          </h2>
           <div className="space-y-2">
             {data.stages.map((s) => (
               <button
@@ -1266,9 +1290,9 @@ function SearchResults({
       )}
       {data.equipment.length > 0 && (
         <div>
-          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+          <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
             Equipment
-          </h3>
+          </h2>
           <div className="space-y-2">
             {data.equipment.map((e) => (
               <button
@@ -1288,9 +1312,9 @@ function SearchResults({
       )}
       {data.decisions.length > 0 && (
         <div>
-          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+          <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
             Decisions
-          </h3>
+          </h2>
           <div className="space-y-2">
             {data.decisions.map((d) => (
               <button
@@ -1308,9 +1332,9 @@ function SearchResults({
       )}
       {data.kb.length > 0 && (
         <div>
-          <h3 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
+          <h2 className="mb-2 font-display text-sm font-bold uppercase tracking-wide text-[var(--dim)]">
             Knowledge base
-          </h3>
+          </h2>
           <div className="space-y-2">
             {data.kb.map((k) => (
               <button key={k.id} type="button" className={row} onClick={() => onOpenKb(k.id)}>
@@ -1324,6 +1348,6 @@ function SearchResults({
       <button type="button" className={ghostBtn} onClick={() => window.scrollTo({ top: 0 })}>
         Back to top
       </button>
-    </div>
+    </section>
   );
 }

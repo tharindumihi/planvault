@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type SyntheticEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -53,6 +53,31 @@ type KbEntry = ApiResponse<typeof api, "listKb">["entries"][number];
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : "Something went wrong. Try again.";
 }
+
+/** Keep ARIA validation state aligned with the browser's post-interaction state. */
+function syncUserInvalid(event: SyntheticEvent<HTMLFormElement>) {
+  const control = event.target;
+  if (
+    !(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement) ||
+    !control.dataset.error
+  ) return;
+
+  const errorId = control.dataset.error;
+  const invalid = control.matches(":user-invalid");
+  control.setAttribute("aria-invalid", String(invalid));
+  const describedBy = new Set((control.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean));
+  if (invalid) describedBy.add(errorId);
+  else describedBy.delete(errorId);
+  if (describedBy.size) control.setAttribute("aria-describedby", [...describedBy].join(" "));
+  else control.removeAttribute("aria-describedby");
+}
+
+const validationHandlers = {
+  onBlurCapture: syncUserInvalid,
+  onInputCapture: syncUserInvalid,
+  onChangeCapture: syncUserInvalid,
+  onInvalidCapture: syncUserInvalid,
+};
 
 /**
  * Dropdown for the category / audience fields. Options come from the saved
@@ -282,7 +307,8 @@ export function ProjectForm({
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!name.trim()) {
-      setNameError("Give the project a name.");
+      setNameError("Project name is required.");
+      ev.currentTarget.querySelector<HTMLInputElement>("#pf-name")?.focus();
       return;
     }
     setNameError(null);
@@ -291,18 +317,30 @@ export function ProjectForm({
 
   return (
     <Sheet title={project ? "Edit project" : "Add project"} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} {...validationHandlers} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="pf-name">Project name</label>
           <input
             id="pf-name"
             className={inputCls}
             {...FIELDS.createProject.name}
+            required
+            pattern=".*\S.*"
+            title="Enter at least one non-space character."
+            aria-invalid="false"
+            data-error="pf-name-error"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (e.currentTarget.validity.valid) setNameError(null);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.validity.valid) setNameError("Project name is required.");
+            }}
+            onInvalid={() => setNameError("Project name is required.")}
             placeholder="e.g. A new website for the corner bakery"
           />
-          {nameError && <FormError message={nameError} />}
+          {nameError && <FormError id="pf-name-error" announce={false} message={nameError} />}
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-idea">The idea, in one line</label>
@@ -402,13 +440,13 @@ export function ProjectForm({
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-extracted">Last extracted from chat</label>
+          <p id="pf-extracted-hint" className="mb-1 text-xs text-[var(--dim)]">When this card was last updated from its source chat. Leave blank if it was never extracted.</p>
           <div className="flex gap-2">
-            <input id="pf-extracted" {...FIELDS.createProject.lastExtractedAt} type="datetime-local" className={`${inputCls} flex-1`} value={lastExtracted} onChange={(e) => setLastExtracted(e.target.value)} />
+            <input id="pf-extracted" aria-describedby="pf-extracted-hint" {...FIELDS.createProject.lastExtractedAt} type="datetime-local" className={`${inputCls} flex-1`} value={lastExtracted} onChange={(e) => setLastExtracted(e.target.value)} />
             <button type="button" className={smallGhostBtn} onClick={() => setLastExtracted(toDateTimeLocalValue(new Date().toISOString()))}>
               Set to now
             </button>
           </div>
-          <p className="mt-1 text-xs text-[var(--dim)]">When this card was last updated from its source chat. Leave blank if it was never extracted.</p>
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-why">Why this project? (motivation)</label>
@@ -442,48 +480,51 @@ export function ProjectForm({
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-risks">Risks &amp; open questions</label>
+          <p id="pf-risks-hint" className="mb-1 text-xs text-[var(--dim)]">
+            One risk per line. Start a line with [HIGH], [MED] or [LOW] to label how serious it is - the label shows in colour on the project page, where you can also tap it to change the level.
+          </p>
           <textarea
             id="pf-risks"
             className={inputCls}
+            aria-describedby="pf-risks-hint"
             rows={3}
             {...FIELDS.createProject.risks}
             value={risks}
             onChange={(e) => setRisks(e.target.value)}
             placeholder="What could go wrong, and what you still need to decide or find out"
           />
-          <p className="mt-1 text-xs text-[var(--dim)]">
-            One risk per line. Start a line with [HIGH], [MED] or [LOW] to label how serious it is - the label shows in colour on the project page, where you can also tap it to change the level.
-          </p>
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-locked">Locked decisions</label>
+          <p id="pf-locked-hint" className="mb-1 text-xs text-[var(--dim)]">
+            One per line, shown in the Locked Decisions &amp; Quirk Log panel under Risks. Start a line with a short label and a colon (e.g. &quot;Stack: …&quot;) to bold the label.
+          </p>
           <textarea
             id="pf-locked"
             className={inputCls}
+            aria-describedby="pf-locked-hint"
             rows={3}
             {...FIELDS.createProject.lockedDecisions}
             value={lockedDecisions}
             onChange={(e) => setLockedDecisions(e.target.value)}
             placeholder="Settled calls that must not be re-opened, one per line"
           />
-          <p className="mt-1 text-xs text-[var(--dim)]">
-            One per line, shown in the Locked Decisions &amp; Quirk Log panel under Risks. Start a line with a short label and a colon (e.g. &quot;Stack: …&quot;) to bold the label.
-          </p>
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-quirks">Quirk log</label>
+          <p id="pf-quirks-hint" className="mb-1 text-xs text-[var(--dim)]">
+            One per line. Start a line with CRITICAL to surface it as a red warning callout at the top of the panel.
+          </p>
           <textarea
             id="pf-quirks"
             className={inputCls}
+            aria-describedby="pf-quirks-hint"
             rows={3}
             {...FIELDS.createProject.quirks}
             value={quirks}
             onChange={(e) => setQuirks(e.target.value)}
             placeholder="Known gotchas and quirks of this project, one per line"
           />
-          <p className="mt-1 text-xs text-[var(--dim)]">
-            One per line. Start a line with CRITICAL to surface it as a red warning callout at the top of the panel.
-          </p>
         </div>
         <div>
           <label className={labelCls} htmlFor="pf-notes">My notes</label>
@@ -554,7 +595,8 @@ export function StageForm({
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!title.trim()) {
-      setTitleError("Give the stage a title.");
+      setTitleError("Stage title is required.");
+      ev.currentTarget.querySelector<HTMLInputElement>("#sf-title")?.focus();
       return;
     }
     setTitleError(null);
@@ -563,18 +605,30 @@ export function StageForm({
 
   return (
     <Sheet title={stage ? "Edit stage" : "Add stage"} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} {...validationHandlers} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="sf-title">Stage title</label>
           <input
             id="sf-title"
             className={inputCls}
             {...FIELDS.createStage.title}
+            required
+            pattern=".*\S.*"
+            title="Enter at least one non-space character."
+            aria-invalid="false"
+            data-error="sf-title-error"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (e.currentTarget.validity.valid) setTitleError(null);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.validity.valid) setTitleError("Stage title is required.");
+            }}
+            onInvalid={() => setTitleError("Stage title is required.")}
             placeholder="e.g. Stage 1 - Set up the basics"
           />
-          {titleError && <FormError message={titleError} />}
+          {titleError && <FormError id="sf-title-error" announce={false} message={titleError} />}
         </div>
         <div>
           <label className={labelCls} htmlFor="sf-what">What to do</label>
@@ -637,9 +691,9 @@ export function StageForm({
             <option value="done">Done</option>
           </select>
         </div>
-        <fieldset>
+        <fieldset aria-describedby="sf-kb-hint">
           <legend className={labelCls}>Read for this stage</legend>
-          <p className="mb-1.5 text-xs text-[var(--dim)]">
+          <p id="sf-kb-hint" className="mb-1.5 text-xs text-[var(--dim)]">
             Knowledge to read while working on this stage. Tick the entries that
             belong here - they show inside the stage and open on the Knowledge tab.
           </p>
@@ -742,7 +796,8 @@ export function EquipmentForm({
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!name.trim()) {
-      setNameError("Name the equipment.");
+      setNameError("Equipment name is required.");
+      ev.currentTarget.querySelector<HTMLInputElement>("#ef-name")?.focus();
       return;
     }
     setNameError(null);
@@ -751,18 +806,30 @@ export function EquipmentForm({
 
   return (
     <Sheet title={item ? "Edit equipment" : "Add equipment"} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} {...validationHandlers} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="ef-name">Equipment</label>
           <input
             id="ef-name"
             className={inputCls}
             {...FIELDS.createEquipment.name}
+            required
+            pattern=".*\S.*"
+            title="Enter at least one non-space character."
+            aria-invalid="false"
+            data-error="ef-name-error"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (e.currentTarget.validity.valid) setNameError(null);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.validity.valid) setNameError("Equipment name is required.");
+            }}
+            onInvalid={() => setNameError("Equipment name is required.")}
             placeholder="e.g. Portable card reader"
           />
-          {nameError && <FormError message={nameError} />}
+          {nameError && <FormError id="ef-name-error" announce={false} message={nameError} />}
         </div>
         <div>
           <label className={labelCls} htmlFor="ef-bucket">When to buy</label>
@@ -780,6 +847,10 @@ export function EquipmentForm({
             <BucketBadge bucket={bucket} />
           </p>
         </div>
+        <p id="ef-cost-hint" className="mb-1 text-xs text-[var(--dim)]">
+          Estimated is the price you expect; actual is what you really paid. The
+          difference shows on the stage&apos;s budget strip.
+        </p>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls} htmlFor="ef-cost">Estimated cost</label>
@@ -787,6 +858,7 @@ export function EquipmentForm({
               id="ef-cost"
               className={`${inputCls} tnum`}
               inputMode="decimal"
+              aria-describedby="ef-cost-hint"
               {...FIELDS.createEquipment.cost}
               value={cost}
               onChange={(e) => setCost(e.target.value)}
@@ -799,6 +871,7 @@ export function EquipmentForm({
               id="ef-actual"
               className={`${inputCls} tnum`}
               inputMode="decimal"
+              aria-describedby="ef-cost-hint"
               {...FIELDS.createEquipment.actualCost}
               value={actualCost}
               onChange={(e) => setActualCost(e.target.value)}
@@ -806,10 +879,6 @@ export function EquipmentForm({
             />
           </div>
         </div>
-        <p className="-mt-1 text-xs text-[var(--dim)]">
-          Estimated is the price you expect; actual is what you really paid. The
-          difference shows on the stage&apos;s budget strip.
-        </p>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls} htmlFor="ef-qty">Quantity</label>
@@ -887,7 +956,8 @@ export function KbForm({
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     if (!title.trim()) {
-      setTitleError("Give the entry a title.");
+      setTitleError("Knowledge title is required.");
+      ev.currentTarget.querySelector<HTMLInputElement>("#kf-title")?.focus();
       return;
     }
     setTitleError(null);
@@ -899,29 +969,46 @@ export function KbForm({
 
   return (
     <Sheet title={entry ? "Edit knowledge" : "Add knowledge"} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} {...validationHandlers} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="kf-title">Title</label>
           <input
             id="kf-title"
             className={inputCls}
             {...FIELDS.createKb.title}
+            required
+            pattern=".*\S.*"
+            title="Enter at least one non-space character."
+            aria-invalid="false"
+            data-error="kf-title-error"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (e.currentTarget.validity.valid) setTitleError(null);
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.validity.valid) setTitleError("Knowledge title is required.");
+            }}
+            onInvalid={() => setTitleError("Knowledge title is required.")}
             placeholder="e.g. Getting started basics"
           />
-          {titleError && <FormError message={titleError} />}
+          {titleError && <FormError id="kf-title-error" announce={false} message={titleError} />}
         </div>
         <div>
           <label className={labelCls} htmlFor="kf-body">Know-how</label>
+          <p id="kf-body-hint" className="mb-1 text-xs text-[var(--dim)]">
+            Start with the takeaways - they show highlighted on the card. Add
+            the full detail below, such as checklists, prices, and examples.
+          </p>
           <textarea
             id="kf-body"
             className={inputCls}
+            aria-describedby="kf-body-hint"
             rows={6}
             {...FIELDS.createKb.body}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder={"Start with the takeaways - they show highlighted on the card:\n\nKEY POINTS\n• The rule, in one line\n• Another takeaway\n\nThen the full detail below: checklists, prices, examples…"}
+            placeholder="Add reusable know-how, examples, and details."
           />
         </div>
         {projects.length > 0 && (

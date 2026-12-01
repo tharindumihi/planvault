@@ -515,6 +515,13 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 
+input:not([type="range"]):user-invalid,
+select:user-invalid,
+textarea:user-invalid {
+  border-color: var(--danger);
+  background-color: var(--danger-bg);
+}
+
 /* Stage cards: when a stage expands, its body eases in instead of
    snapping open, so the roadmap feels alive without distracting motion.
    The current stage's "you are here" dot pulses via Tailwind's

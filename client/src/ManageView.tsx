@@ -222,7 +222,7 @@ export function ManageView({
     // only. Nothing inside the section (heading spacing, table) moves
     // relative to itself.
     <section className="-mt-6">
-      <SectionTitle>
+      <SectionTitle level={1}>
         Manage projects{" "}
         {!loading && (
           <span className="text-[var(--dim)]">({projects.length})</span>

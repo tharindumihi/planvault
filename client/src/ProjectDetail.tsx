@@ -47,6 +47,7 @@ type Equipment = Stage["equipment"][number];
 type KbEntryFull = ApiResponse<typeof api, "listKb">["entries"][number];
 
 type DetailTab = "overview" | "stages" | "knowledge" | "calls";
+const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "knowledge", "calls"];
 
 /** First plain prose line of a KB body - the gist shown on a collapsed
  *  entry card in the Knowledge tab when the entry has no KEY POINTS. */
@@ -917,12 +918,27 @@ export function ProjectDetail({
           <button
             key={t.key}
             type="button"
+            id={`project-${projectId}-${t.key}-tab`}
             role="tab"
             aria-selected={tab === t.key}
+            tabIndex={tab === t.key ? 0 : -1}
             className={`hq-compact relative flex-1 px-1 py-2 text-center font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:px-3.5 sm:text-left sm:text-sm ${
               tab === t.key ? "text-[var(--text)]" : "text-[var(--dim)]"
             }`}
             onClick={() => setTab(t.key)}
+            onKeyDown={(event) => {
+              const currentIndex = DETAIL_TAB_KEYS.indexOf(t.key);
+              let nextIndex = currentIndex;
+              if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % DETAIL_TAB_KEYS.length;
+              else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + DETAIL_TAB_KEYS.length) % DETAIL_TAB_KEYS.length;
+              else if (event.key === "Home") nextIndex = 0;
+              else if (event.key === "End") nextIndex = DETAIL_TAB_KEYS.length - 1;
+              else return;
+              event.preventDefault();
+              const nextTab = DETAIL_TAB_KEYS[nextIndex]!;
+              setTab(nextTab);
+              document.getElementById(`project-${projectId}-${nextTab}-tab`)?.focus();
+            }}
           >
             {t.label}
             {tab === t.key && (
@@ -938,7 +954,7 @@ export function ProjectDetail({
       <FormError message={actionError} />
 
       {tab === "overview" && (
-        <div role="tabpanel" aria-label="Overview">
+        <div role="tabpanel" aria-labelledby={`project-${projectId}-overview-tab`} tabIndex={0}>
       {/* Progress strip, after the reference dashboard: a big mono
           percentage, stages/steps verified counts, the bar labelled
           with the current stage, Reset progress and Copy stage brief
@@ -1356,7 +1372,7 @@ export function ProjectDetail({
       )}
 
       {tab === "stages" && (
-        <div role="tabpanel" aria-label="Stages">
+        <div role="tabpanel" aria-labelledby={`project-${projectId}-stages-tab`} tabIndex={0}>
       {/* Roadmap - the pipeline layout from the reference dashboard:
           a stage grid (tick the box to mark a stage done, tap a card
           to inspect it) beside a stage inspector, with the selected
@@ -2001,7 +2017,7 @@ export function ProjectDetail({
       )}
 
       {tab === "calls" && (
-        <div role="tabpanel" aria-label="Calls - decisions">
+        <div role="tabpanel" aria-labelledby={`project-${projectId}-calls-tab`} tabIndex={0}>
       {/* Decisions */}
       <SectionTitle>Decisions made</SectionTitle>
       {decisions.length === 0 ? (
@@ -2112,7 +2128,7 @@ export function ProjectDetail({
           checklists, folder trees, spec cards) when expanded - so the
           knowledge is readable right here on the project page. */}
       {tab === "knowledge" && (
-        <div role="tabpanel" aria-label="Knowledge for this project">
+        <div role="tabpanel" aria-labelledby={`project-${projectId}-knowledge-tab`} tabIndex={0}>
           <SectionTitle
             right={
               <button
