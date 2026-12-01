@@ -71,16 +71,29 @@ export function App() {
     return () => mq.removeEventListener("change", onChange);
   }, []);
   const dark = themeChoice ? themeChoice === "dark" : osDark;
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const colorScheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+    if (colorScheme) colorScheme.content = themeChoice ?? "light dark";
+  }, [dark, themeChoice]);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== "planvault-theme") return;
+      setThemeChoice(event.newValue === "light" || event.newValue === "dark" ? event.newValue : null);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const toggleTheme = () => {
     const next = dark ? "light" : "dark";
-    setThemeChoice(next);
+    const followsSystem = (next === "dark") === osDark;
+    setThemeChoice(followsSystem ? null : next);
     try {
-      window.localStorage.setItem("planvault-theme", next);
+      if (followsSystem) window.localStorage.removeItem("planvault-theme");
+      else window.localStorage.setItem("planvault-theme", next);
     } catch {
-      // Storage unavailable (private mode etc.): the switch still
-      // applies for this session via the data-theme attribute.
+      // The in-memory choice still applies when storage is unavailable.
     }
-    document.documentElement.dataset.theme = next;
   };
 
   const overview = useQuery({
@@ -112,7 +125,7 @@ export function App() {
   };
 
   const PRIORITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
-  const projects = [...(overview.data?.projects ?? [])].sort((a, b) => {
+  const projects = (overview.data?.projects ?? []).toSorted((a, b) => {
     if (sortBy === "priority") return (PRIORITY_ORDER[a.priority] ?? 2) - (PRIORITY_ORDER[b.priority] ?? 2) || (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
     if (sortBy === "progress") return b.progressPercent - a.progressPercent;
     if (sortBy === "updated") return b.updatedAt.localeCompare(a.updatedAt);

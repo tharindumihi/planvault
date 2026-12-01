@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
 import { Pencil, Eye, Trash2 } from "lucide-react";
@@ -101,6 +101,7 @@ export function ManageView({
   const [sort, setSort] = useState<TableSort | null>(null);
   const [editId, setEditId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProjectRow | null>(null);
+  const deleteDialogRef = useRef<HTMLDialogElement | null>(null);
   // MVP time inline edit: which row is being edited, and its draft text.
   const [mvpEditId, setMvpEditId] = useState<number | null>(null);
   const [mvpDraft, setMvpDraft] = useState("");
@@ -140,14 +141,11 @@ export function ManageView({
     enabled: editId !== null,
   });
 
-  // Escape closes the delete confirmation without deleting anything.
   useEffect(() => {
-    if (!deleteTarget) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDeleteTarget(null);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    const dialog = deleteDialogRef.current;
+    if (!dialog) return;
+    if (deleteTarget && !dialog.open) dialog.showModal();
+    else if (!deleteTarget && dialog.open) dialog.close();
   }, [deleteTarget]);
 
   const sorted = applySort(projects, sort, (p, column) => {
@@ -513,27 +511,23 @@ export function ManageView({
         </p>
       )}
 
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-          <button
-            type="button"
-            aria-label="Cancel delete"
-            className="absolute inset-0 bg-black/45"
-            onClick={() => setDeleteTarget(null)}
-          />
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="manage-delete-title"
-            aria-describedby="manage-delete-desc"
-            className="relative m-4 w-full max-w-md rounded-2xl bg-[var(--bg)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl"
-          >
-            <h3
+      <dialog
+        ref={deleteDialogRef}
+        aria-labelledby="manage-delete-title"
+        aria-describedby="manage-delete-desc"
+        onClose={() => setDeleteTarget(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) event.currentTarget.close();
+        }}
+        className="m-0 mt-auto w-full max-w-md rounded-t-2xl border-0 bg-[var(--bg)] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-[var(--text)] shadow-xl backdrop:bg-black/45 sm:m-auto sm:rounded-2xl"
+      >
+          {deleteTarget && <>
+            <h1
               id="manage-delete-title"
               className="font-display text-lg font-bold tracking-tight text-[var(--text)]"
             >
               Delete &ldquo;{deleteTarget.name}&rdquo;?
-            </h3>
+            </h1>
             <p id="manage-delete-desc" className="mt-2 text-sm text-[var(--dim)]">
               This permanently deletes the project together with its stages,
               checklists, equipment, decisions and knowledge links. This
@@ -550,7 +544,7 @@ export function ManageView({
                 className={ghostBtn}
                 autoFocus
                 disabled={deleteProject.isPending}
-                onClick={() => setDeleteTarget(null)}
+                onClick={() => deleteDialogRef.current?.close()}
               >
                 Cancel
               </button>
@@ -564,9 +558,8 @@ export function ManageView({
                 {deleteProject.isPending ? "Deleting…" : "Delete project"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>}
+      </dialog>
     </section>
   );
 }

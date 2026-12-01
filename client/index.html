@@ -4,17 +4,19 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <!-- Apply a stored light/dark choice (the header switch persists it
-         in localStorage) to <html data-theme> before first paint, so a
-         user who chose against their OS scheme never sees a flash of
-         the wrong theme. No stored choice = the OS preference rules. -->
+    <!-- Apply the effective theme before first paint and tell browser UI
+         whether to follow the OS or an explicit site choice. -->
     <script>
+      var planvaultTheme = null;
       try {
-        var planvaultTheme = window.localStorage.getItem("planvault-theme");
-        if (planvaultTheme === "light" || planvaultTheme === "dark") {
-          document.documentElement.dataset.theme = planvaultTheme;
+        var storedPlanvaultTheme = window.localStorage.getItem("planvault-theme");
+        if (storedPlanvaultTheme === "light" || storedPlanvaultTheme === "dark") {
+          planvaultTheme = storedPlanvaultTheme;
         }
       } catch (e) {}
+      var planvaultDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = planvaultTheme || (planvaultDark ? "dark" : "light");
+      document.querySelector('meta[name="color-scheme"]').content = planvaultTheme || "light dark";
     </script>
     <!-- PlanVault logo favicon (client/favicon.svg, copied into dist by the
          build and served by the standalone server at /favicon.svg). -->

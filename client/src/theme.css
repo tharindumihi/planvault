@@ -158,162 +158,153 @@
   --space-accent: var(--accent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #09090b;
-    --surface: #18181b;
-    --surface-alt: #27272a;
-    --text: #fafafa;
-    --dim: #a1a1aa;
-    --border: #27272a;
-    --accent: #fafafa;
-    --accent-ink: #09090b;
-    --buy: #5ea9ff;
-    --buy-solid: #006fee;
-    --buy-solid-ink: #ffffff;
-    --buy-bg: #0d2c52;
-    --buy-border: #17548f;
-    --success: #10ac84;
-    --success-solid: #10ac84;
-    --success-solid-ink: #04241b;
-    --success-bg: #0b3228;
-    --success-border: #0c5240;
-    --warning: #ff9f43;
-    --warning-solid: #ff9f43;
-    --warning-bg: #462e17;
-    --warning-border: #774c23;
-    --danger: #ee5253;
-    --danger-solid: #ee5253;
-    --danger-solid-ink: #3d0a0b;
-    --danger-bg: #371818;
-    --danger-border: #7a2b2c;
-    --stage-idea-text: #0abde3;
-    --stage-research-text: #a86cc4;
-    --stage-planning-text: #f39c12;
-    --stage-building-text: #0984e3;
-    --stage-prototype-text: #e84393;
-    --stage-operational-text: #27ae60;
-    --stage-expansion-text: #e67e22;
-    --op-active-text: #27ae60;
-    --op-on-hold-text: #f39c12;
-    --op-dormant-text: #a3b8c6;
-    --op-rejected-text: #e55353;
-    --op-archived-text: #8a959a;
-    --teal: #2dd4bf;
-    --teal-bg: #0d2f2b;
-    --gold: #e3b959;
-    --gold-solid: #d9a441;
-    --hover: #3f3f46;
-    /* Cards in dark mode: the near-black slate design (see the card
-       token note in :root). These are the original always-dark
-       values, now scoped to the dark scheme. */
-    --card-bg: #16181d;
-    --card-panel: #20232b;
-    --card-border: #262a32;
-    --card-text: #f4f4f6;
-    --card-soft: #c9ccd4;
-    --card-dim: #9ba1ab;
-    --card-chip-border: #555a64;
-    --card-cream: #fbe7d2;
-    --card-cream-ink: #221a12;
-    --card-blue: #5ea9ff;
-    --card-track: #33373f;
-    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
-    --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
-    --card-alert-bg: #3a1d1d;
-    --card-alert-border: #8a3436;
-    --card-alert-text: #ff9a9b;
-    --card-blocked-bg: #2a1b1c;
-    --note-amber: #f5a94f;
-    --note-mint: #5fd0a5;
-    --note-salmon: #f0866a;
-  }
-}
-
-/* Manual dark choice (header switch): the same dark tokens,
-   applied whenever data-theme="dark" is set on <html>,
-   whatever the OS preference is. The media query above
-   covers the no-choice case and steps aside when the user
-   has explicitly chosen light. */
-:root[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #09090b;
-    --surface: #18181b;
-    --surface-alt: #27272a;
-    --text: #fafafa;
-    --dim: #a1a1aa;
-    --border: #27272a;
-    --accent: #fafafa;
-    --accent-ink: #09090b;
-    --buy: #5ea9ff;
-    --buy-solid: #006fee;
-    --buy-solid-ink: #ffffff;
-    --buy-bg: #0d2c52;
-    --buy-border: #17548f;
-    --success: #10ac84;
-    --success-solid: #10ac84;
-    --success-solid-ink: #04241b;
-    --success-bg: #0b3228;
-    --success-border: #0c5240;
-    --warning: #ff9f43;
-    --warning-solid: #ff9f43;
-    --warning-bg: #462e17;
-    --warning-border: #774c23;
-    --danger: #ee5253;
-    --danger-solid: #ee5253;
-    --danger-solid-ink: #3d0a0b;
-    --danger-bg: #371818;
-    --danger-border: #7a2b2c;
-    --stage-idea-text: #0abde3;
-    --stage-research-text: #a86cc4;
-    --stage-planning-text: #f39c12;
-    --stage-building-text: #0984e3;
-    --stage-prototype-text: #e84393;
-    --stage-operational-text: #27ae60;
-    --stage-expansion-text: #e67e22;
-    --op-active-text: #27ae60;
-    --op-on-hold-text: #f39c12;
-    --op-dormant-text: #a3b8c6;
-    --op-rejected-text: #e55353;
-    --op-archived-text: #8a959a;
-    --teal: #2dd4bf;
-    --teal-bg: #0d2f2b;
-    --gold: #e3b959;
-    --gold-solid: #d9a441;
-    --hover: #3f3f46;
-    /* Cards in dark mode: the near-black slate design (see the card
-       token note in :root). These are the original always-dark
-       values, now scoped to the dark scheme. */
-    --card-bg: #16181d;
-    --card-panel: #20232b;
-    --card-border: #262a32;
-    --card-text: #f4f4f6;
-    --card-soft: #c9ccd4;
-    --card-dim: #9ba1ab;
-    --card-chip-border: #555a64;
-    --card-cream: #fbe7d2;
-    --card-cream-ink: #221a12;
-    --card-blue: #5ea9ff;
-    --card-track: #33373f;
-    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
-    --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
-    --card-alert-bg: #3a1d1d;
-    --card-alert-border: #8a3436;
-    --card-alert-text: #ff9a9b;
-    --card-blocked-bg: #2a1b1c;
-    --note-amber: #f5a94f;
-    --note-mint: #5fd0a5;
-    --note-salmon: #f0866a;
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
 /* HeroUI v3's styles @apply a few utilities that only exist in Tailwind
    v4.2+ (this artifact builds with v4.1). Define the missing ones here so
    HeroUI's stylesheet compiles unchanged. */
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --bg: light-dark(#ffffff, #09090b);
+    --surface: light-dark(#ffffff, #18181b);
+    --surface-alt: light-dark(#f4f4f5, #27272a);
+    --text: light-dark(#18181b, #fafafa);
+    --dim: light-dark(#52525b, #a1a1aa);
+    --border: light-dark(#e4e4e7, #27272a);
+    --accent: light-dark(#18181b, #fafafa);
+    --accent-ink: light-dark(#ffffff, #09090b);
+    --buy: light-dark(#0057c2, #5ea9ff);
+    --buy-bg: light-dark(#e8f2fe, #0d2c52);
+    --buy-border: light-dark(#b3d4fc, #17548f);
+    --success: light-dark(#0b6e54, #10ac84);
+    --success-solid-ink: light-dark(#052e22, #04241b);
+    --success-bg: light-dark(#ecf8f5, #0b3228);
+    --success-border: light-dark(#b7e6da, #0c5240);
+    --warning: light-dark(#9e5500, #ff9f43);
+    --warning-bg: light-dark(#fff5ec, #462e17);
+    --warning-border: light-dark(#ffddbd, #774c23);
+    --danger: light-dark(#b92a2c, #ee5253);
+    --danger-bg: light-dark(#fef1f1, #371818);
+    --danger-border: light-dark(#facbcb, #7a2b2c);
+    --stage-idea-text: light-dark(#07748c, #0abde3);
+    --stage-research-text: light-dark(#7d3c98, #a86cc4);
+    --stage-planning-text: light-dark(#9e6300, #f39c12);
+    --stage-building-text: light-dark(#0969b8, #0984e3);
+    --stage-prototype-text: light-dark(#c2185f, #e84393);
+    --stage-operational-text: light-dark(#1e8449, #27ae60);
+    --stage-expansion-text: light-dark(#a8570c, #e67e22);
+    --op-active-text: light-dark(#1e8449, #27ae60);
+    --op-on-hold-text: light-dark(#9e6300, #f39c12);
+    --op-dormant-text: light-dark(#5d7183, #a3b8c6);
+    --op-rejected-text: light-dark(#c02b2c, #e55353);
+    --op-archived-text: light-dark(#596468, #8a959a);
+    --teal: light-dark(#0e7569, #2dd4bf);
+    --teal-bg: light-dark(#e6f7f4, #0d2f2b);
+    --gold: light-dark(#8a5f06, #e3b959);
+    --hover: light-dark(#e4e4e7, #3f3f46);
+    --card-bg: light-dark(var(--surface), #16181d);
+    --card-panel: light-dark(var(--surface-alt), #20232b);
+    --card-border: light-dark(var(--border), #262a32);
+    --card-text: light-dark(var(--text), #f4f4f6);
+    --card-soft: light-dark(#3f3f46, #c9ccd4);
+    --card-dim: light-dark(var(--dim), #9ba1ab);
+    --card-chip-border: light-dark(#d4d4d8, #555a64);
+    --card-blue: light-dark(var(--buy), #5ea9ff);
+    --card-track: light-dark(var(--border), #33373f);
+    --card-alert-bg: light-dark(var(--danger-bg), #3a1d1d);
+    --card-alert-border: light-dark(var(--danger-border), #8a3436);
+    --card-alert-text: light-dark(var(--danger), #ff9a9b);
+    --card-blocked-bg: light-dark(var(--danger-bg), #2a1b1c);
+    --note-amber: light-dark(#9c5a00, #f5a94f);
+    --note-mint: light-dark(#0b6e54, #5fd0a5);
+    --note-salmon: light-dark(#b23c17, #f0866a);
+  }
+  :root[data-theme="dark"] {
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
+    --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
+  }
+}
+
+@supports not (color: light-dark(white, black)) {
+  :root[data-theme="dark"] {
+    --bg: #09090b;
+    --surface: #18181b;
+    --surface-alt: #27272a;
+    --text: #fafafa;
+    --dim: #a1a1aa;
+    --border: #27272a;
+    --accent: #fafafa;
+    --accent-ink: #09090b;
+    --buy: #5ea9ff;
+    --buy-bg: #0d2c52;
+    --buy-border: #17548f;
+    --success: #10ac84;
+    --success-solid-ink: #04241b;
+    --success-bg: #0b3228;
+    --success-border: #0c5240;
+    --warning: #ff9f43;
+    --warning-bg: #462e17;
+    --warning-border: #774c23;
+    --danger: #ee5253;
+    --danger-bg: #371818;
+    --danger-border: #7a2b2c;
+    --stage-idea-text: #0abde3;
+    --stage-research-text: #a86cc4;
+    --stage-planning-text: #f39c12;
+    --stage-building-text: #0984e3;
+    --stage-prototype-text: #e84393;
+    --stage-operational-text: #27ae60;
+    --stage-expansion-text: #e67e22;
+    --op-active-text: #27ae60;
+    --op-on-hold-text: #f39c12;
+    --op-dormant-text: #a3b8c6;
+    --op-rejected-text: #e55353;
+    --op-archived-text: #8a959a;
+    --teal: #2dd4bf;
+    --teal-bg: #0d2f2b;
+    --gold: #e3b959;
+    --hover: #3f3f46;
+    --card-bg: #16181d;
+    --card-panel: #20232b;
+    --card-border: #262a32;
+    --card-text: #f4f4f6;
+    --card-soft: #c9ccd4;
+    --card-dim: #9ba1ab;
+    --card-chip-border: #555a64;
+    --card-blue: #5ea9ff;
+    --card-track: #33373f;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.18);
+    --card-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.28);
+    --card-alert-bg: #3a1d1d;
+    --card-alert-border: #8a3436;
+    --card-alert-text: #ff9a9b;
+    --card-blocked-bg: #2a1b1c;
+    --note-amber: #f5a94f;
+    --note-mint: #5fd0a5;
+    --note-salmon: #f0866a;
+    color-scheme: dark;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@supports (position-area: block-end) {
+  .stamp-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
 @utility wrap-break-word {
   overflow-wrap: break-word;
 }
@@ -450,17 +441,19 @@
   scrollbar-width: auto;
   scrollbar-color: var(--dim) var(--surface-alt);
 }
-.hq-manage-table .table__scroll-container::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-.hq-manage-table .table__scroll-container::-webkit-scrollbar-track {
-  background-color: var(--surface-alt);
-}
-.hq-manage-table .table__scroll-container::-webkit-scrollbar-thumb {
-  background-color: var(--dim);
-  border: 2px solid var(--surface-alt);
-  border-radius: 6px;
+@supports not (scrollbar-color: auto) {
+  .hq-manage-table .table__scroll-container::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  .hq-manage-table .table__scroll-container::-webkit-scrollbar-track {
+    background-color: var(--surface-alt);
+  }
+  .hq-manage-table .table__scroll-container::-webkit-scrollbar-thumb {
+    background-color: var(--dim);
+    border: 2px solid var(--surface-alt);
+    border-radius: 6px;
+  }
 }
 .hq-manage-table .table__column {
   position: sticky;

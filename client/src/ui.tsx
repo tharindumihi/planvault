@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useId, type ReactNode } from "react";
 import { Table } from "@heroui/react";
 import { Ban, Check, ChevronDown, Copy, File, Flame, Folder, Lightbulb, ListChecks, ShieldCheck, Star, X } from "lucide-react";
 
@@ -128,13 +128,9 @@ export function ConfirmDeleteIcon({
   );
 }
 
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
- * Bottom sheet used for add/edit forms. Behaves like a modal dialog:
- * focus moves into the sheet on open and is trapped inside it, Escape
- * closes it, and focus returns to the control that opened it on close.
+ * Bottom sheet used for add/edit forms. Native modal dialog behavior
+ * provides focus containment, Escape dismissal and focus restoration.
  */
 export function Sheet({
   title,
@@ -145,77 +141,44 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const panelRef = useRef<HTMLDialogElement | null>(null);
+  const unmountingRef = useRef(false);
+  const titleId = useId();
 
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const focusables = () =>
-      Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null,
-      );
-    // Land on the first field, not the backdrop or the Close button.
-    const firstField = panel.querySelector<HTMLElement>(
-      "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
-    );
-    (firstField ?? focusables()[0] ?? panel).focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0]!;
-      const last = items[items.length - 1]!;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown, true);
+    unmountingRef.current = false;
+    panel.showModal();
     return () => {
-      document.removeEventListener("keydown", onKeyDown, true);
-      previouslyFocused?.focus?.();
+      unmountingRef.current = true;
+      if (panel.open) panel.close();
     };
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <button
-        type="button"
-        aria-label="Close form"
-        className="absolute inset-0 bg-black/45"
-        onClick={onClose}
-      />
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        className="relative max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-[var(--bg)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl"
-      >
+    <dialog
+      ref={panelRef}
+      aria-labelledby={titleId}
+      onClose={() => {
+        if (!unmountingRef.current) onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+      className="m-0 mt-auto max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border-0 bg-[var(--bg)] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-[var(--text)] shadow-xl backdrop:bg-black/45 sm:m-auto sm:max-h-[88vh] sm:rounded-2xl"
+      autoFocus
+    >
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="font-display text-lg font-bold tracking-tight text-[var(--text)]">
+          <h1 id={titleId} className="font-display text-lg font-bold tracking-tight text-[var(--text)]">
             {title}
-          </h3>
-          <button type="button" className={smallGhostBtn} onClick={onClose}>
+          </h1>
+          <button type="button" className={smallGhostBtn} onClick={() => panelRef.current?.close()}>
             Close
           </button>
         </div>
         {children}
-      </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -395,7 +358,7 @@ export function applySort<T>(
 ): T[] {
   if (!sort) return [...rows];
   const dir = sort.direction === "descending" ? -1 : 1;
-  return [...rows].sort((a, b) => {
+  return rows.toSorted((a, b) => {
     const va = value(a, sort.column);
     const vb = value(b, sort.column);
     if (va == null && vb == null) return 0;
@@ -1640,58 +1603,44 @@ function StampDropdown({
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLSpanElement>(null);
+  const popoverId = useId();
   const s = meta[value] ?? meta[fallbackKey]!;
 
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDoc);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open ]);
-
   return (
-    <span ref={wrapRef} className="relative inline-block">
+    <span className="relative inline-block">
       <button
         type="button"
         className={`hq-inline inline-flex items-center gap-1 rounded border-2 px-1.5 py-0.5 font-display text-xs font-extrabold tracking-widest disabled:opacity-50 ${rotated ? "rotate-[-2deg]" : ""}`}
         style={{ color: s.text, borderColor: s.hex, backgroundColor: `${s.hex}1f` }}
         aria-label={`${label}: ${s.label}. Change ${label}`}
-        aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={popoverId}
         disabled={disabled}
+        popoverTarget={popoverId}
+        popoverTargetAction="toggle"
         onClick={() => setOpen((o) => !o)}
       >
         {s.label.toUpperCase()}
         <ChevronDown size={12} aria-hidden="true" className="shrink-0" />
       </button>
-      {open && (
-        <span
-          role="listbox"
-          aria-label={label}
-          className="absolute left-0 top-full z-30 mt-1.5 block min-w-full overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 shadow-lg"
-        >
+      <span
+        id={popoverId}
+        popover="auto"
+        role="group"
+        aria-label={`${label} options`}
+        onToggle={(event) => setOpen(event.currentTarget.matches(":popover-open"))}
+        className="stamp-popover min-w-max overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)] py-1 text-[var(--text)] shadow-lg"
+      >
           {Object.entries(meta).map(([v, m]) => (
             <button
               key={v}
               type="button"
-              role="option"
-              aria-selected={v === value}
+              aria-pressed={v === value}
               className="hq-inline flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left font-display text-xs font-extrabold tracking-widest hover:bg-[var(--surface-alt)]"
               style={{ color: m.text }}
-              onClick={() => {
+              onClick={(event) => {
                 setOpen(false);
+                event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
                 if (v !== value) onChange(v);
               }}
             >
@@ -1699,8 +1648,7 @@ function StampDropdown({
               {v === value && <Check size={12} aria-hidden="true" className="shrink-0" />}
             </button>
           ))}
-        </span>
-      )}
+      </span>
     </span>
   );
 }
