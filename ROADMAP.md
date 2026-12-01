@@ -25,7 +25,7 @@ Projects collect files and links as they grow: a design mockup, a supplier PDF, 
 - Viewing happens in the app: images preview inline, videos play in the browser, and documents and other files open or download through the local server, which serves only paths registered as resources.
 - Removing a resource asks for confirmation and removes only the reference. The user's file is never copied, moved or deleted by PlanVault.
 - Imports carry web resources only, because a URL means the same thing on every machine. File references are added in the app by pasting a path, or through MCP by a client running on the same machine, where the path means something.
-- Later extensions under consideration: attaching resources to stages and to knowledge entries as well as to projects.
+- Resources also attach to stages: a resource can be used in one or more of its project's stages, shows as chips on those stages, and can be filtered by stage in the Resources tab. (Attaching resources to knowledge entries remains a later extension.)
 
 ## Further out (ideas, not committed)
 

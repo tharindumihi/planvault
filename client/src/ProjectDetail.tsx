@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Check, ChevronDown, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, Info, Lock, Pause, Pencil, TriangleAlert, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Check, ChevronDown, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Info, Link2, Lock, Pause, Pencil, TriangleAlert, Users } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -20,6 +20,7 @@ OpStatusStamp,
 PriorityBadge,
 ProgressBar,
 SectionTitle,
+Sheet,
 SortHeaderLabel,
 StatusStamp,
 StructuredText,
@@ -30,6 +31,7 @@ formatDateLabel,
 formatDateTimeLabel,
 ghostBtn,
 inputCls,
+labelCls,
 isClosedProject,
 isOverdue,
 money,
@@ -402,6 +404,169 @@ function ReadForThisStage({
   );
 }
 
+type ProjectResource = ApiResponse<typeof api, "listProjectResources">["resources"][number];
+
+/** A stage's resources: the files and links linked to this stage, as
+ *  compact chips, with an Attach button. Mirrors ReadForThisStage -
+ *  same label style, same place on the stage card. */
+function ResourcesForThisStage({
+  stage,
+  resources,
+  onAttach,
+  compact = false,
+}: {
+  stage: Stage;
+  resources: ProjectResource[];
+  onAttach: () => void;
+  compact?: boolean;
+}) {
+  const entries = resources.filter((r) => r.stageIds.includes(stage.id));
+  return (
+    <div className={compact ? "mt-4" : "mt-5"}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--dim)]">
+          Resources for this stage
+        </p>
+        <button type="button" className={smallGhostBtn} onClick={onAttach}>
+          Attach
+        </button>
+      </div>
+      {entries.length === 0 ? (
+        <p className="mt-1.5 text-xs text-[var(--dim)]">No files or links attached yet.</p>
+      ) : (
+        <ul className="mt-1.5 flex flex-wrap gap-1.5">
+          {entries.map((resource) => {
+            const isImage = resource.kind === "file" && resource.mimeType.startsWith("image/");
+            const href = resource.kind === "web"
+              ? safeExternalUrl(resource.url)
+              : resource.available ? `/attachments/${resource.id}/content` : null;
+            const inner = (
+              <>
+                {isImage && resource.available ? (
+                  <img src={`/attachments/${resource.id}/content`} alt="" width={20} height={20} loading="lazy" decoding="async" className="h-5 w-5 shrink-0 rounded-full object-cover" />
+                ) : resource.kind === "web" ? (
+                  <Link2 size={13} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                ) : !resource.available ? (
+                  <FileWarning size={13} aria-hidden="true" className="shrink-0 text-[var(--danger)]" />
+                ) : (
+                  <FileText size={13} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                )}
+                <span className="min-w-0 flex-1 truncate">{resource.name}</span>
+              </>
+            );
+            const chipCls = "flex max-w-[16rem] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] py-1 pl-1.5 pr-2.5 text-xs font-medium text-[var(--text)]";
+            return (
+              <li key={resource.id}>
+                {href ? (
+                  <a className={chipCls} href={href} target="_blank" rel="noopener noreferrer" title={resource.kind === "file" ? (resource.localPath ?? resource.name) : (resource.url ?? resource.name)}>
+                    {inner}
+                  </a>
+                ) : (
+                  <span className={chipCls} title="File not found at its saved path">
+                    {inner}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Attach sheet for one stage: tick existing project resources to link
+ *  or unlink them, or add a new file reference straight onto the stage. */
+function AttachResourcesSheet({
+  projectId,
+  stage,
+  stageLabel,
+  resources,
+  onClose,
+}: {
+  projectId: number;
+  stage: Stage;
+  stageLabel: string;
+  resources: ProjectResource[];
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [path, setPath] = useState("");
+  const [note, setNote] = useState("");
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["projectResources", projectId] });
+  const onError = (e: unknown) => setError(e instanceof Error ? e.message : "Something went wrong.");
+  const link = useMutation({
+    mutationFn: (resourceId: number) => api.linkResourceToStage({ resourceId, stageId: stage.id }),
+    onSuccess: refresh,
+    onError,
+  });
+  const unlink = useMutation({
+    mutationFn: (resourceId: number) => api.unlinkResourceFromStage({ resourceId, stageId: stage.id }),
+    onSuccess: refresh,
+    onError,
+  });
+  const addFile = useMutation({
+    mutationFn: () => api.createFileReference({ projectId, path: path.trim(), note: note.trim(), stageIds: [stage.id] }),
+    onSuccess: () => { refresh(); setPath(""); setNote(""); setError(null); },
+    onError,
+  });
+  const busy = link.isPending || unlink.isPending;
+  return (
+    <Sheet title={`Attach resources - ${stageLabel}`} onClose={onClose}>
+      <div className="grid gap-2">
+        {resources.length === 0 ? (
+          <p className="text-sm text-[var(--dim)]">This project has no resources yet. Add the first one below.</p>
+        ) : (
+          <fieldset className="grid gap-0.5">
+            <legend className={labelCls}>On this project - tick to use on this stage</legend>
+            <div className="grid max-h-56 gap-0.5 overflow-auto">
+              {resources.map((resource) => {
+                const linked = resource.stageIds.includes(stage.id);
+                return (
+                  <label key={resource.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm text-[var(--text)] hover:bg-[var(--surface-alt)]">
+                    <input
+                      type="checkbox"
+                      checked={linked}
+                      disabled={busy}
+                      onChange={() => (linked ? unlink.mutate(resource.id) : link.mutate(resource.id))}
+                    />
+                    {resource.kind === "web"
+                      ? <Link2 size={14} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                      : <FileText size={14} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />}
+                    <span className="min-w-0 flex-1 truncate">{resource.name}</span>
+                    {!resource.available && resource.kind === "file" && (
+                      <span className="shrink-0 text-[11px] text-[var(--danger)]">not found</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+        <form
+          className="mt-2 grid gap-2 border-t border-[var(--border)] pt-3"
+          onSubmit={(event) => { event.preventDefault(); setError(null); addFile.mutate(); }}
+        >
+          <p className="text-sm font-semibold text-[var(--text)]">Add a new file reference to this stage</p>
+          <label className={labelCls} htmlFor="attach-path">File path</label>
+          <input id="attach-path" className={inputCls} required maxLength={2000} placeholder="C:\Users\you\Documents\quote.pdf" value={path} onChange={(event) => setPath(event.target.value)} />
+          <label className={labelCls} htmlFor="attach-note">Note (optional)</label>
+          <input id="attach-note" className={inputCls} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+          <div>
+            <button type="submit" className={primaryBtn} disabled={addFile.isPending}>{addFile.isPending ? "Adding..." : "Add to this stage"}</button>
+          </div>
+          <p className="text-xs text-[var(--dim)]">Web links are added from the Resources tab - its Add link sheet has a stage picker.</p>
+        </form>
+        <FormError message={error} />
+        <div>
+          <button type="button" className={ghostBtn} onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export function ProjectDetail({
   projectId,
   onBack,
@@ -426,6 +591,14 @@ export function ProjectDetail({
   // knowledge rendered in full on this page, in the same card design
   // as the Knowledge section, so there is no trip to another tab.
   const kb = useQuery({ queryKey: ["kb", projectId], queryFn: () => api.listKb({ projectId }) });
+  // Project resources (shared cache with the Resources tab): drives the
+  // stage strips, the Overview panel and the Resources tab count.
+  const projectResources = useQuery({
+    queryKey: ["projectResources", projectId],
+    queryFn: () => api.listProjectResources({ projectId }),
+  });
+  const resourcesAll = projectResources.data?.resources ?? [];
+  const [attachStage, setAttachStage] = useState<Stage | null>(null);
   // Page tabs, after the reference layout: Overview / Stages /
   // Knowledge / Calls. Everything that used to stack down one long
   // page now lives under its tab; the header above stays put.
@@ -926,7 +1099,10 @@ export function ProjectDetail({
               key: "calls",
               label: decisions.length ? `Calls (${decisions.length})` : "Calls",
             },
-            { key: "resources", label: "Resources" },
+            {
+              key: "resources",
+              label: resourcesAll.length ? `Resources (${resourcesAll.length})` : "Resources",
+            },
           ] as { key: DetailTab; label: string }[]
         ).map((t) => (
           <button
@@ -1685,6 +1861,12 @@ export function ProjectDetail({
                 onOpen={openStageKb}
                 compact
               />
+              <ResourcesForThisStage
+                stage={selectedStage}
+                resources={resourcesAll}
+                onAttach={() => setAttachStage(selectedStage)}
+                compact
+              />
               <div className="mt-5 border-t border-[var(--border)] pt-4">
                 <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-3">
                   <p className="text-xs font-semibold text-[var(--warning)]">
@@ -1863,6 +2045,7 @@ export function ProjectDetail({
                 </div>
               )}
               <ReadForThisStage stage={stage} linkedKb={linkedKb} onOpen={openStageKb} />
+              <ResourcesForThisStage stage={stage} resources={resourcesAll} onAttach={() => setAttachStage(stage)} />
               {stage.equipment.length > 0 && <StageBudget stage={stage} />}
 
               {/* Equipment by bucket - each bucket is its own panel,
@@ -2283,6 +2466,56 @@ export function ProjectDetail({
         </div>
       )}
 
+      {tab === "overview" && resourcesAll.length > 0 && (
+        <div>
+          <SectionTitle
+            right={
+              <button type="button" className={smallGhostBtn} onClick={() => changeTab("resources")}>
+                Open Resources tab
+              </button>
+            }
+          >
+            Resources
+          </SectionTitle>
+          <ul className="flex flex-wrap gap-2">
+            {[...resourcesAll].slice(-6).reverse().map((resource) => {
+              const isImage = resource.kind === "file" && resource.mimeType.startsWith("image/");
+              const href = resource.kind === "web"
+                ? safeExternalUrl(resource.url)
+                : resource.available ? `/attachments/${resource.id}/content` : null;
+              const visual = isImage && resource.available ? (
+                <img src={`/attachments/${resource.id}/content`} alt="" width={112} height={56} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+              ) : resource.kind === "web" ? (
+                <Link2 size={20} aria-hidden="true" className="text-[var(--dim)]" />
+              ) : !resource.available ? (
+                <FileWarning size={20} aria-hidden="true" className="text-[var(--danger)]" />
+              ) : (
+                <FileText size={20} aria-hidden="true" className="text-[var(--dim)]" />
+              );
+              const cardCls = "flex w-28 flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]";
+              return (
+                <li key={resource.id}>
+                  {href ? (
+                    <a className={cardCls} href={href} target="_blank" rel="noopener noreferrer" title={resource.name}>
+                      <span className="flex h-14 items-center justify-center overflow-hidden bg-[var(--surface-alt)]">{visual}</span>
+                      <span className="truncate px-1.5 py-1 text-[11px] font-medium text-[var(--text)]">{resource.name}</span>
+                    </a>
+                  ) : (
+                    <span className={cardCls} title="File not found at its saved path">
+                      <span className="flex h-14 items-center justify-center overflow-hidden bg-[var(--surface-alt)]">{visual}</span>
+                      <span className="truncate px-1.5 py-1 text-[11px] font-medium text-[var(--text)]">{resource.name}</span>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {resourcesAll.length > 6 && (
+            <p className="mt-2 text-xs text-[var(--dim)]">Showing the 6 most recent of {resourcesAll.length}.</p>
+          )}
+        </div>
+      )}
+
       {tab === "overview" && (
         <div>
       {/* My notes */}
@@ -2490,6 +2723,15 @@ export function ProjectDetail({
         </div>
       )}
 
+      {attachStage && (
+        <AttachResourcesSheet
+          projectId={projectId}
+          stage={attachStage}
+          stageLabel={`Stage ${stages.findIndex((s) => s.id === attachStage.id) + 1} - ${attachStage.title}`}
+          resources={resourcesAll}
+          onClose={() => setAttachStage(null)}
+        />
+      )}
       {kbForm && (
         <KbForm
           entry={kbForm.entry}

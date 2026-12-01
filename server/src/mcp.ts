@@ -105,6 +105,10 @@ const TOOL_DESCRIPTIONS: Record<string, string> = {
     "List the resources saved on one project: references to files on this machine and web links. File contents are opened through the PlanVault web app.",
   createWebResource:
     "Save an HTTP or HTTPS page link to a project as a resource.",
+  linkResourceToStage:
+    "Link a project resource to one of the project's stages, so it also shows on that stage.",
+  unlinkResourceFromStage:
+    "Remove the link between a resource and a stage. The resource stays on the project.",
   createFileReference:
     "Register a reference to a file on this machine on a project. Pass the file's absolute path; PlanVault stores only the path, size and type - the file is never copied, moved or deleted.", 
   deleteProjectResource:

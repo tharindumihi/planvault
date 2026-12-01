@@ -256,3 +256,13 @@ export const projectResources = sqliteTable("project_resources", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+export const resourceStageLinks = sqliteTable("resource_stage_links", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  resourceId: integer("resource_id")
+    .notNull()
+    .references(() => projectResources.id),
+  stageId: integer("stage_id")
+    .notNull()
+    .references(() => stages.id),
+});

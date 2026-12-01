@@ -184,11 +184,39 @@ const projectResourceSummary = z.object({
   url: z.string().nullable(),
   localPath: z.string().nullable(),
   available: z.boolean(),
+  stageIds: z.array(z.number()),
   note: z.string(),
   addedAt: z.string(),
 });
 
 type Db = ReturnType<Ctx["db"]>;
+
+/** Reject stage ids that do not belong to the project. Create
+ *  handlers run this BEFORE inserting their row, so a bad stage list
+ *  can never leave an orphan resource behind. */
+async function assertStagesBelongToProject(db: Db, projectId: number, stageIds: number[]): Promise<void> {
+  const wanted = [...new Set(stageIds)];
+  if (wanted.length === 0) return;
+  const stages = await db.select({ id: schema.stages.id }).from(schema.stages)
+    .where(and(eq(schema.stages.projectId, projectId), inArray(schema.stages.id, wanted)));
+  if (stages.length !== wanted.length) throw new Error("One of the chosen stages does not belong to this project.");
+}
+
+/** Link a resource to stages of its own project. Unknown or foreign
+ *  stage ids are rejected; stages already linked are skipped. */
+async function linkResourceStages(db: Db, resourceId: number, projectId: number, stageIds: number[]): Promise<void> {
+  const wanted = [...new Set(stageIds)];
+  if (wanted.length === 0) return;
+  await assertStagesBelongToProject(db, projectId, wanted);
+  const existing = await db.select().from(schema.resourceStageLinks)
+    .where(eq(schema.resourceStageLinks.resourceId, resourceId));
+  const have = new Set(existing.map((l) => l.stageId));
+  for (const stageId of wanted) {
+    if (!have.has(stageId)) {
+      await db.insert(schema.resourceStageLinks).values({ resourceId, stageId });
+    }
+  }
+}
 
 async function loadProjectStages(db: Db, projectId: number) {
   return db
@@ -868,6 +896,10 @@ export const Actions = {
           .delete(schema.kbProjectLinks)
           .where(eq(schema.kbProjectLinks.projectId, args.id)),
       );
+      if (resources.length > 0) {
+        statements.push(db.delete(schema.resourceStageLinks)
+          .where(inArray(schema.resourceStageLinks.resourceId, resources.map((r) => r.id))));
+      }
       statements.push(db.delete(schema.projectResources).where(eq(schema.projectResources.projectId, args.id)));
       statements.push(db.delete(schema.projects).where(eq(schema.projects.id, args.id)));
       const [first, ...rest] = statements;
@@ -1131,6 +1163,9 @@ export const Actions = {
         db
           .delete(schema.kbStageLinks)
           .where(eq(schema.kbStageLinks.stageId, args.id)),
+        db
+          .delete(schema.resourceStageLinks)
+          .where(eq(schema.resourceStageLinks.stageId, args.id)),
         db.delete(schema.stages).where(eq(schema.stages.id, args.id)),
       ]);
       const projectRows = await db
@@ -1384,11 +1419,20 @@ export const Actions = {
       const rows = await db.select().from(schema.projectResources)
         .where(eq(schema.projectResources.projectId, args.projectId))
         .orderBy(asc(schema.projectResources.addedAt), asc(schema.projectResources.id));
+      const links = rows.length === 0 ? [] : await db.select().from(schema.resourceStageLinks)
+        .where(inArray(schema.resourceStageLinks.resourceId, rows.map((r) => r.id)));
+      const stageIdsByResource = new Map<number, number[]>();
+      for (const link of links) {
+        const list = stageIdsByResource.get(link.resourceId) ?? [];
+        list.push(link.stageId);
+        stageIdsByResource.set(link.resourceId, list);
+      }
       return { resources: rows.map((row) => ({
         id: row.id, projectId: row.projectId, kind: row.kind, name: row.name,
         mimeType: row.mimeType, size: row.size, url: row.url,
         localPath: row.localPath,
         available: row.kind === "web" ? true : resourceAvailable(row),
+        stageIds: stageIdsByResource.get(row.id) ?? [],
         note: row.note, addedAt: row.addedAt.toISOString(),
       })) };
     },
@@ -1401,14 +1445,17 @@ export const Actions = {
       name: z.string().trim().min(1).max(255),
       url: z.string().trim().url().max(2000).refine(isSafeHttpUrl, "URL must use http or https."),
       note: z.string().max(1000).default(""),
+      stageIds: z.array(z.number().int().positive()).max(50).default([]),
     }),
     response: idResponse,
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
+      await assertStagesBelongToProject(db, args.projectId, args.stageIds);
       const [created] = await db.insert(schema.projectResources).values({
         projectId: args.projectId, kind: "web", name: args.name, url: args.url, note: args.note,
       }).returning({ id: schema.projectResources.id });
       if (!created) throw new Error("Could not add the web resource.");
+      await linkResourceStages(db, created.id, args.projectId, args.stageIds);
       ctx.invalidateQueries();
       return { id: created.id };
     },
@@ -1421,6 +1468,7 @@ export const Actions = {
       path: z.string().trim().min(1).max(2000),
       name: z.string().trim().max(255).optional(),
       note: z.string().max(1000).default(""),
+      stageIds: z.array(z.number().int().positive()).max(50).default([]),
     }),
     response: idResponse,
     async handler(ctx, args) {
@@ -1430,6 +1478,7 @@ export const Actions = {
       if (!project) throw new Error("Project not found.");
       const info = inspectLocalFile(args.path.replace(/^["']|["']$/g, ""));
       if (!info) throw new Error(`File not found: ${args.path}`);
+      await assertStagesBelongToProject(db, args.projectId, args.stageIds);
       const [created] = await db.insert(schema.projectResources).values({
         projectId: args.projectId, kind: "file",
         name: (args.name && args.name.trim()) || info.name,
@@ -1437,6 +1486,7 @@ export const Actions = {
         localPath: info.path, note: args.note,
       }).returning({ id: schema.projectResources.id });
       if (!created) throw new Error("Could not add the file reference.");
+      await linkResourceStages(db, created.id, args.projectId, args.stageIds);
       ctx.invalidateQueries();
       return { id: created.id };
     },
@@ -1451,11 +1501,54 @@ export const Actions = {
       const [resource] = await db.select().from(schema.projectResources)
         .where(eq(schema.projectResources.id, args.id));
       if (!resource) return { ok: true };
+      await db.delete(schema.resourceStageLinks).where(eq(schema.resourceStageLinks.resourceId, args.id));
       await db.delete(schema.projectResources).where(eq(schema.projectResources.id, args.id));
       if (resource.kind === "file" && resource.relativePath) {
         const copyPath = resolveResourceFile(resource.relativePath);
         if (copyPath) await unlink(copyPath).catch(() => {});
       }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  linkResourceToStage: defineAction({
+    description: "Links a project resource to one of the project's stages, so it shows on that stage as well as in the Resources tab.",
+    request: z.object({
+      resourceId: z.number().int().positive(),
+      stageId: z.number().int().positive(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const [resource] = await db.select().from(schema.projectResources)
+        .where(eq(schema.projectResources.id, args.resourceId));
+      if (!resource) throw new Error("Resource not found.");
+      const [stage] = await db.select().from(schema.stages)
+        .where(eq(schema.stages.id, args.stageId));
+      if (!stage) throw new Error("Stage not found.");
+      if (stage.projectId !== resource.projectId) throw new Error("That stage belongs to a different project.");
+      const existing = await db.select().from(schema.resourceStageLinks)
+        .where(and(eq(schema.resourceStageLinks.resourceId, args.resourceId), eq(schema.resourceStageLinks.stageId, args.stageId)));
+      if (existing.length === 0) {
+        await db.insert(schema.resourceStageLinks).values({ resourceId: args.resourceId, stageId: args.stageId });
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  unlinkResourceFromStage: defineAction({
+    description: "Removes the link between a project resource and a stage. The resource itself stays on the project.",
+    request: z.object({
+      resourceId: z.number().int().positive(),
+      stageId: z.number().int().positive(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db.delete(schema.resourceStageLinks)
+        .where(and(eq(schema.resourceStageLinks.resourceId, args.resourceId), eq(schema.resourceStageLinks.stageId, args.stageId)));
       ctx.invalidateQueries();
       return { ok: true };
     },
