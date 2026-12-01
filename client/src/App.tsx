@@ -184,7 +184,7 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
+    <div className="min-h-screen overflow-x-clip bg-[var(--bg)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <a
         href="#main-content"
@@ -192,13 +192,13 @@ export function App() {
       >
         Skip to content
       </a>
-      <header>
+      <header className="sticky top-0 z-40 bg-[var(--bg)]">
         {/* Tab bar: STICKY at the top so Projects / Actions / Buy list /
             Knowledge stay reachable while scrolling. The search bar sits
             BELOW it in normal flow and scrolls away with the page. */}
         <nav
           aria-label="Sections"
-          className="sticky top-0 z-40 -mx-4 bg-[var(--bg)] px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+          className="-mx-4 bg-[var(--bg)] px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
         >
           <div className="flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5">
             {tabBtn("projects", "Projects")}
