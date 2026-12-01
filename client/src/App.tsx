@@ -10,13 +10,14 @@ import { ImportView } from "./ImportView";
 import { KbView } from "./KbView";
 import { ManageView } from "./ManageView";
 import { ProjectDetail } from "./ProjectDetail";
+import { readRoute, writeRoute, type RouteState, type Section } from "./navigation";
 import { ProjectForm } from "./forms";
 import { APP_VERSION } from "./version";
 import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, safeExternalUrl, smallGhostBtn, type TableSort } from "./ui";
 
 const FIELDS = actionFields<typeof Actions>();
 
-type Tab = "projects" | "actions" | "buy" | "kb" | "manage" | "import";
+type Tab = Section;
 
 // Sort tiebreak for the project list: furthest-developed first.
 const STATUS_ORDER: Record<string, number> = {
@@ -31,8 +32,19 @@ const STATUS_ORDER: Record<string, number> = {
 
 export function App() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("projects");
-  const [projectId, setProjectId] = useState<number | null>(null);
+  const [route, setRoute] = useState<RouteState>(() => readRoute());
+  const { section: tab, projectId, detailTab } = route;
+  const navigate = (next: RouteState, mode: "push" | "replace" = "push") => {
+    writeRoute(next, mode);
+    setRoute(next);
+  };
+  useEffect(() => {
+    const onPopState = () => setRoute(readRoute());
+    window.addEventListener("popstate", onPopState);
+    const current = readRoute();
+    writeRoute(current, "replace");
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   const [kbFocus, setKbFocus] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -111,17 +123,18 @@ export function App() {
   const markBought = useMutation({
     mutationFn: (equipmentId: number) =>
       api.updateEquipment({ id: equipmentId, bought: true }),
-    onSuccess: () => void queryClient.invalidateQueries(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["overview"] });
+      void queryClient.invalidateQueries({ queryKey: ["project"] });
+    },
   });
 
   const openProject = (id: number) => {
-    setProjectId(id);
-    setTab("projects");
+    navigate({ section: "projects", projectId: id, detailTab: "overview" });
   };
   const openKb = (id: number) => {
     setKbFocus(id);
-    setProjectId(null);
-    setTab("kb");
+    navigate({ section: "kb", projectId: null, detailTab: "overview" });
   };
 
   const PRIORITY_ORDER: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -163,8 +176,7 @@ export function App() {
           : "text-[var(--dim)]"
       }`}
       onClick={() => {
-        setTab(t);
-        setProjectId(null);
+        navigate({ section: t, projectId: null, detailTab: "overview" });
       }}
     >
       {label}
@@ -225,7 +237,9 @@ export function App() {
         {projectId !== null ? (
           <ProjectDetail
             projectId={projectId}
-            onBack={() => setProjectId(null)}
+            detailTab={detailTab}
+            onDetailTabChange={(next) => navigate({ ...route, detailTab: next })}
+            onBack={() => navigate({ section: "projects", projectId: null, detailTab: "overview" })}
             onOpenKb={openKb}
             projects={projectOptions}
           />
@@ -773,7 +787,7 @@ export function App() {
                   <button
                     type="button"
                     className="mb-4 block w-full rounded-[var(--radius)] border border-[var(--text)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm font-semibold text-[var(--text)]"
-                    onClick={() => setTab("actions")}
+                    onClick={() => navigate({ section: "actions", projectId: null, detailTab: "overview" })}
                   >
                     Needs attention:{" "}
                     {blockedCount > 0 && <>{blockedCount} blocked</>}

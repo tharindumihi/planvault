@@ -161,7 +161,7 @@ export function KbView({
   onOpenProject: (id: number) => void;
 }) {
   const queryClient = useQueryClient();
-  const kb = useQuery({ queryKey: ["kb"], queryFn: () => api.listKb({}) });
+  const kb = useQuery({ queryKey: ["kb", null], queryFn: () => api.listKb({}) });
   const [form, setForm] = useState<{ entry?: KbEntry } | null>(null);
   const [kbQuery, setKbQuery] = useState("");
   // Project dropdown filter: "" = all entries (one flat list, each entry
@@ -195,7 +195,10 @@ export function KbView({
 
   const deleteKb = useMutation({
     mutationFn: (id: number) => api.deleteKb({ id }),
-    onSuccess: () => void queryClient.invalidateQueries(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["kb"] });
+      void queryClient.invalidateQueries({ queryKey: ["project"] });
+    },
   });
 
   const projectName = (id: number) => projects.find((p) => p.id === id)?.name ?? "Project";

@@ -119,7 +119,10 @@ export function ManageView({
 
   const updateProject = useMutation({
     mutationFn: (args: UpdateArgs) => api.updateProject(args),
-    onSuccess: () => void queryClient.invalidateQueries(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["overview"] });
+      void queryClient.invalidateQueries({ queryKey: ["project", editId] });
+    },
   });
   const pendingId = updateProject.isPending
     ? updateProject.variables?.id
@@ -129,7 +132,7 @@ export function ManageView({
     mutationFn: (id: number) => api.deleteProject({ id }),
     onSuccess: () => {
       setDeleteTarget(null);
-      void queryClient.invalidateQueries();
+      void queryClient.invalidateQueries({ queryKey: ["overview"] });
     },
   });
 

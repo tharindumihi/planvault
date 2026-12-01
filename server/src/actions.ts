@@ -10,7 +10,7 @@
 // public PlanVault ships with; it only runs on an empty database.
 
 import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 
@@ -196,10 +196,21 @@ async function loadProjectFlows(db: Db, projectId: number) {
     .from(schema.flows)
     .where(eq(schema.flows.projectId, projectId))
     .orderBy(asc(schema.flows.id));
-  const flows: z.infer<typeof flowOut>[] = [];
-  for (const f of flowRows) {
-    const steps = await loadFlowSteps(db, f.id);
-    flows.push({
+  if (flowRows.length === 0) return [];
+  const stepRows = await db
+    .select()
+    .from(schema.flowSteps)
+    .where(inArray(schema.flowSteps.flowId, flowRows.map((flow) => flow.id)))
+    .orderBy(asc(schema.flowSteps.position), asc(schema.flowSteps.id));
+  const stepsByFlow = new Map<number, typeof stepRows>();
+  for (const step of stepRows) {
+    const steps = stepsByFlow.get(step.flowId) ?? [];
+    steps.push(step);
+    stepsByFlow.set(step.flowId, steps);
+  }
+  return flowRows.map((f) => {
+    const steps = stepsByFlow.get(f.id) ?? [];
+    return {
       id: f.id,
       title: f.title,
       note: f.note,
@@ -213,9 +224,8 @@ async function loadProjectFlows(db: Db, projectId: number) {
         status: s.status,
         loopBack: s.loopBack === 1,
       })),
-    });
-  }
-  return flows;
+    };
+  });
 }
 
 export const Actions = {
@@ -1028,6 +1038,20 @@ export const Actions = {
     },
   }),
 
+  resetProjectProgress: defineAction({
+    description: "Resets completed stages in a project to not started in one request.",
+    request: z.object({ projectId: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.stages)
+        .set({ status: "not_started", updatedAt: new Date() })
+        .where(and(eq(schema.stages.projectId, args.projectId), eq(schema.stages.status, "done")));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
   moveStage: defineAction({
     description: "Moves a stage one step up or down in its project's roadmap order.",
     request: z.object({
@@ -1291,15 +1315,24 @@ export const Actions = {
   listKb: defineAction({
     description:
       "Lists all knowledge-base entries with the ids of the projects each is linked to.",
-    request: z.object({}),
+    request: z.object({ projectId: z.number().int().positive().optional() }),
     response: z.object({ entries: z.array(kbSummary) }),
-    async handler(ctx) {
+    async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
-      const rows = await db
-        .select()
-        .from(schema.kbEntries)
-        .orderBy(asc(schema.kbEntries.title));
-      const links = await db.select().from(schema.kbProjectLinks);
+      const targetLinks = args.projectId == null ? null : await db
+        .select({ kbId: schema.kbProjectLinks.kbId })
+        .from(schema.kbProjectLinks)
+        .where(eq(schema.kbProjectLinks.projectId, args.projectId));
+      const targetIds = targetLinks?.map((row) => row.kbId) ?? null;
+      const rows = targetIds === null
+        ? await db.select().from(schema.kbEntries).orderBy(asc(schema.kbEntries.title))
+        : targetIds.length
+          ? await db.select().from(schema.kbEntries).where(inArray(schema.kbEntries.id, targetIds)).orderBy(asc(schema.kbEntries.title))
+          : [];
+      const rowIds = rows.map((row) => row.id);
+      const links = rowIds.length
+        ? await db.select().from(schema.kbProjectLinks).where(inArray(schema.kbProjectLinks.kbId, rowIds))
+        : [];
       const byKb = new Map<number, number[]>();
       for (const l of links) {
         const list = byKb.get(l.kbId) ?? [];

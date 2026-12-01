@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, useId, type ReactNode } from "react";
 import { Table } from "@heroui/react";
 import { Ban, Check, ChevronDown, Copy, File, Flame, Folder, Lightbulb, ListChecks, ShieldCheck, Star, X } from "lucide-react";
+import { copyTextToClipboard } from "./utils/clipboard";
+export { formatDateLabel, formatDateTimeLabel, isOverdue, toDateTimeLocalValue } from "./utils/dates";
+export { copyTextToClipboard } from "./utils/clipboard";
 
 export function money(n: number | null | undefined): string {
   if (n == null) return "no price set";
@@ -415,47 +418,6 @@ export function SortHeaderLabel({
   );
 }
 
-export function formatDateLabel(v: string): string {
-  if (!v) return "";
-  const d = new Date(`${v}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return v;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-}
-
-/** An ISO timestamp rendered as date + time in the viewer's own timezone,
-    e.g. "29 Nov 2026, 12:26 pm" - used for the last-extracted stamp. */
-export function formatDateTimeLabel(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
-/** An ISO timestamp converted to the "YYYY-MM-DDTHH:mm" value a
-    datetime-local input expects, in the viewer's local timezone. */
-export function toDateTimeLocalValue(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function isOverdue(v: string): boolean {
-  if (!v) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = new Date(`${v}T00:00:00`);
-  return !Number.isNaN(d.getTime()) && d < today;
-}
-
 type TextBlock =
   | { kind: "heading"; text: string }
   | { kind: "para"; text: string }
@@ -733,27 +695,6 @@ export function HighlightText({ text, query }: { text: string; query?: string })
    side of StructuredText's name - value rows (already separated there). */
 
 const HEX_TOKEN = /^#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})$/;
-
-export async function copyTextToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-}
 
 export function CopyableValue({
   value,

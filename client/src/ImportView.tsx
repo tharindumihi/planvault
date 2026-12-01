@@ -76,7 +76,11 @@ export function ImportView({
 
   const mutation = useMutation({
     mutationFn: (args: ImportArgs) => api.importProject(args),
-    onSuccess: () => void queryClient.invalidateQueries(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["overview"] });
+      void queryClient.invalidateQueries({ queryKey: ["project"] });
+      void queryClient.invalidateQueries({ queryKey: ["search"] });
+    },
   });
 
   const copyPrompt = async () => {

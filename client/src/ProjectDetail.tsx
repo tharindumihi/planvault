@@ -46,7 +46,7 @@ type Stage = Detail["stages"][number];
 type Equipment = Stage["equipment"][number];
 type KbEntryFull = ApiResponse<typeof api, "listKb">["entries"][number];
 
-type DetailTab = "overview" | "stages" | "knowledge" | "calls";
+export type DetailTab = "overview" | "stages" | "knowledge" | "calls";
 const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "knowledge", "calls"];
 
 /** First plain prose line of a KB body - the gist shown on a collapsed
@@ -406,11 +406,15 @@ export function ProjectDetail({
   onBack,
   onOpenKb,
   projects,
+  detailTab,
+  onDetailTabChange,
 }: {
   projectId: number;
   onBack: () => void;
   onOpenKb: (kbId: number) => void;
   projects: { id: number; name: string }[];
+  detailTab: DetailTab;
+  onDetailTabChange: (tab: DetailTab) => void;
 }) {
   const queryClient = useQueryClient();
   const detail = useQuery({
@@ -420,11 +424,16 @@ export function ProjectDetail({
   // Full KB entries for the Knowledge tab: the project's linked
   // knowledge rendered in full on this page, in the same card design
   // as the Knowledge section, so there is no trip to another tab.
-  const kb = useQuery({ queryKey: ["kb"], queryFn: () => api.listKb({}) });
+  const kb = useQuery({ queryKey: ["kb", projectId], queryFn: () => api.listKb({ projectId }) });
   // Page tabs, after the reference layout: Overview / Stages /
   // Knowledge / Calls. Everything that used to stack down one long
   // page now lives under its tab; the header above stays put.
-  const [tab, setTab] = useState<DetailTab>("overview");
+  const [tab, setTab] = useState<DetailTab>(detailTab);
+  const changeTab = (next: DetailTab) => {
+    setTab(next);
+    onDetailTabChange(next);
+  };
+  useEffect(() => setTab(detailTab), [detailTab]);
   const [expandedKb, setExpandedKb] = useState<Set<number>>(new Set());
   const [kbForm, setKbForm] = useState<{ entry?: KbEntryFull } | null>(null);
   const [editProject, setEditProject] = useState(false);
@@ -487,11 +496,14 @@ export function ProjectDetail({
   // A different project opens on its Overview tab with its knowledge
   // cards collapsed, whatever the previous project was left showing.
   useEffect(() => {
-    setTab("overview");
     setExpandedKb(new Set());
   }, [projectId]);
 
-  const invalidate = () => void queryClient.invalidateQueries();
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+    void queryClient.invalidateQueries({ queryKey: ["overview"] });
+    void queryClient.invalidateQueries({ queryKey: ["kb"] });
+  };
 
   const updateProject = useMutation({
     mutationFn: (args: Parameters<typeof api.updateProject>[0]) => api.updateProject(args),
@@ -518,6 +530,11 @@ export function ProjectDetail({
   const updateStageStatus = useMutation({
     mutationFn: (args: { id: number; status: Stage["status"] }) => api.updateStage(args),
     onSuccess: invalidate,
+    onError: (e) => setActionError(errMsg(e)),
+  });
+  const resetProjectProgress = useMutation({
+    mutationFn: () => api.resetProjectProgress({ projectId }),
+    onSuccess: () => { invalidate(); setResetArmed(false); },
     onError: (e) => setActionError(errMsg(e)),
   });
   const moveStage = useMutation({
@@ -653,7 +670,7 @@ export function ProjectDetail({
   /** Jump from a stage's "Read for this stage" list to that entry on
       the Knowledge tab: switch tab, expand the entry, scroll to it. */
   const openStageKb = (kbId: number) => {
-    setTab("knowledge");
+    changeTab("knowledge");
     setExpandedKb((prev) => new Set(prev).add(kbId));
     pendingKbRef.current = kbId;
   };
@@ -740,12 +757,7 @@ export function ProjectDetail({
       back to not started. Checklist ticks and bought gear are kept -
       only the stage completion flags reset. Two-tap armed. */
   const resetProgress = () => {
-    for (const s of stages) {
-      if (s.status === "done") {
-        updateStageStatus.mutate({ id: s.id, status: "not_started" });
-      }
-    }
-    setResetArmed(false);
+    resetProjectProgress.mutate();
   };
 
   const submitDecision = (ev: FormEvent) => {
@@ -925,7 +937,7 @@ export function ProjectDetail({
             className={`hq-compact relative flex-1 px-1 py-2 text-center font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:px-3.5 sm:text-left sm:text-sm ${
               tab === t.key ? "text-[var(--text)]" : "text-[var(--dim)]"
             }`}
-            onClick={() => setTab(t.key)}
+            onClick={() => changeTab(t.key)}
             onKeyDown={(event) => {
               const currentIndex = DETAIL_TAB_KEYS.indexOf(t.key);
               let nextIndex = currentIndex;
@@ -936,7 +948,7 @@ export function ProjectDetail({
               else return;
               event.preventDefault();
               const nextTab = DETAIL_TAB_KEYS[nextIndex]!;
-              setTab(nextTab);
+              changeTab(nextTab);
               document.getElementById(`project-${projectId}-${nextTab}-tab`)?.focus();
             }}
           >
