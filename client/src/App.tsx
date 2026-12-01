@@ -1181,13 +1181,13 @@ function CompactProjectGrid({
               </span>
             </span>
             {p.audience && (
-              <span className="mt-1 block truncate text-xs text-[var(--card-soft)]" title={p.audience}>
+              <span className="mt-2 block truncate text-xs text-[var(--card-soft)]" title={p.audience}>
                 <span className="font-bold uppercase tracking-wide text-[var(--card-dim)]">For: </span>
                 <span className="font-semibold text-[var(--card-text)]">{p.audience}</span>
               </span>
             )}
             {(p.complexity || p.difficulty || p.mvpTime) && (
-              <span className="mt-1 block truncate text-xs text-[var(--card-dim)]">
+              <span className="mt-2 block truncate text-xs text-[var(--card-dim)]">
                 {p.complexity && (
                   <>
                     Complexity:{" "}
@@ -1206,7 +1206,7 @@ function CompactProjectGrid({
               </span>
             )}
             {p.nextAction && (
-              <span className="mt-1 block truncate text-xs text-[var(--card-soft)]" title={p.nextAction}>
+              <span className="mt-2 block truncate text-xs text-[var(--card-soft)]" title={p.nextAction}>
                 <span className="font-bold uppercase tracking-wide text-[var(--card-dim)]">Next: </span>
                 {p.nextAction}
               </span>
