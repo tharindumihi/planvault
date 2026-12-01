@@ -41,6 +41,23 @@ function parseExtractedAt(v: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+function isSafeHttpUrl(v: string): boolean {
+  try {
+    const parsed = new URL(v);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const optionalHttpLink = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine((v) => v === "" || isSafeHttpUrl(v), {
+    message: "Link must start with http:// or https:// (or be left blank).",
+  });
+
 const okResponse = z.object({ ok: z.boolean() });
 const idResponse = z.object({ id: z.number() });
 
@@ -1093,7 +1110,7 @@ export const Actions = {
       actualCost: z.number().nonnegative().max(100000000).nullable().default(null),
       note: z.string().max(1000).default(""),
       supplier: z.string().max(200).default(""),
-      link: z.string().max(1000).default(""),
+      link: optionalHttpLink.default(""),
       quantity: z.number().int().min(1).max(9999).default(1),
     }),
     response: idResponse,
@@ -1131,7 +1148,7 @@ export const Actions = {
       actualCost: z.number().nonnegative().max(100000000).nullable().optional(),
       note: z.string().max(1000).optional(),
       supplier: z.string().max(200).optional(),
-      link: z.string().max(1000).optional(),
+      link: optionalHttpLink.optional(),
       quantity: z.number().int().min(1).max(9999).optional(),
       bought: z.boolean().optional(),
     }),
@@ -1611,7 +1628,7 @@ export const Actions = {
                   actualCost: z.number().nonnegative().max(100000000).nullable().default(null),
                   note: z.string().max(1000).default(""),
                   supplier: z.string().max(200).default(""),
-                  link: z.string().max(1000).default(""),
+                  link: optionalHttpLink.default(""),
                   quantity: z.number().int().min(1).max(9999).default(1),
                 }),
               )

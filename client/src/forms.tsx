@@ -382,7 +382,7 @@ export function ProjectForm({
             <input id="pf-target" type="date" className={inputCls} {...FIELDS.createProject.targetDate} value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
           </div>
           <div>
-            <label className={labelCls} htmlFor="pf-budget">Budget (Rs, optional)</label>
+            <label className={labelCls} htmlFor="pf-budget">Budget (optional)</label>
             <input id="pf-budget" className={`${inputCls} tnum`} inputMode="decimal" {...FIELDS.createProject.budget} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="e.g. 2500" />
           </div>
         </div>
@@ -782,7 +782,7 @@ export function EquipmentForm({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={labelCls} htmlFor="ef-cost">Estimated cost (Rs)</label>
+            <label className={labelCls} htmlFor="ef-cost">Estimated cost</label>
             <input
               id="ef-cost"
               className={`${inputCls} tnum`}
@@ -794,7 +794,7 @@ export function EquipmentForm({
             />
           </div>
           <div>
-            <label className={labelCls} htmlFor="ef-actual">Actual paid (Rs)</label>
+            <label className={labelCls} htmlFor="ef-actual">Actual paid</label>
             <input
               id="ef-actual"
               className={`${inputCls} tnum`}

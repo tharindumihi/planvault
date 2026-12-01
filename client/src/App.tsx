@@ -12,7 +12,7 @@ import { ManageView } from "./ManageView";
 import { ProjectDetail } from "./ProjectDetail";
 import { ProjectForm } from "./forms";
 import { APP_VERSION } from "./version";
-import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, smallGhostBtn, type TableSort } from "./ui";
+import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, safeExternalUrl, smallGhostBtn, type TableSort } from "./ui";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -555,16 +555,19 @@ export function App() {
                                             {item.note && (
                                               <span className="block text-xs break-words text-[var(--dim)]">{item.note}</span>
                                             )}
-                                            {(item.supplier || item.link) && (
-                                              <span className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--dim)]">
-                                                {item.supplier && <span>{item.supplier}</span>}
-                                                {item.link && (
-                                                  <a href={item.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-[var(--text)] underline underline-offset-2">
-                                                    View product <ExternalLink size={12} aria-hidden="true" />
-                                                  </a>
-                                                )}
-                                              </span>
-                                            )}
+                                            {(item.supplier || item.link) && (() => {
+                                              const safeUrl = safeExternalUrl(item.link);
+                                              return (
+                                                <span className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--dim)]">
+                                                  {item.supplier && <span>{item.supplier}</span>}
+                                                  {safeUrl && (
+                                                    <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-[var(--text)] underline underline-offset-2">
+                                                      View product <ExternalLink size={12} aria-hidden="true" />
+                                                    </a>
+                                                  )}
+                                                </span>
+                                              );
+                                            })()}
                                             <button
                                               type="button"
                                               className="mt-0.5 block text-xs font-semibold text-[var(--text)] underline underline-offset-2"

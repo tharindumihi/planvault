@@ -18,8 +18,9 @@
 // Port: PORT env var, default 4173.
 
 import { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { isAction, type ActionDefinition, type Ctx } from "@hatch/space-sdk";
@@ -150,33 +151,92 @@ async function handleAction(request: Request): Promise<Response> {
   }
 }
 
+const resolvedDist = resolve(clientDist);
+const cspCache = new Map<string, { mtimeMs: number; csp: string }>();
+
+function getHtmlCsp(htmlPath: string): string {
+  const mtimeMs = statSync(htmlPath).mtimeMs;
+  const cached = cspCache.get(htmlPath);
+  if (cached && cached.mtimeMs === mtimeMs) return cached.csp;
+  const html = readFileSync(htmlPath, "utf8");
+  const hashes: string[] = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = m[1] ?? "";
+    const body = (m[2] ?? "").replace(/\r\n/g, "\n");
+    if (/\bsrc\s*=/i.test(attrs) || body.length === 0) continue;
+    const digest = createHash("sha256").update(body, "utf8").digest("base64");
+    hashes.push(`'sha256-${digest}'`);
+  }
+  const scriptSrc = ["'self'", ...hashes].join(" ");
+  const csp = [
+    "default-src 'self'",
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join("; ");
+  cspCache.set(htmlPath, { mtimeMs, csp });
+  return csp;
+}
+
+function withSecurityHeaders(response: Response, csp?: string): Response {
+  const headers = new Headers(response.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  headers.set("Permissions-Policy", "camera=(), geolocation=(), microphone=()");
+  if (csp) headers.set("Content-Security-Policy", csp);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 const server = Bun.serve({
   port,
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/actions") {
       if (request.method !== "POST") {
-        return jsonError(405, "Actions must be called with POST.");
+        return withSecurityHeaders(jsonError(405, "Actions must be called with POST."));
       }
-      return handleAction(request);
+      return withSecurityHeaders(await handleAction(request));
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed", { status: 405 });
+      return withSecurityHeaders(new Response("Method not allowed", { status: 405 }));
     }
-    const relative = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-    const filePath = join(clientDist, relative);
-    if (existsSync(filePath)) {
-      return new Response(Bun.file(filePath));
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(url.pathname);
+    } catch {
+      return withSecurityHeaders(new Response("Bad request", { status: 400 }));
+    }
+    const relative = decodedPath === "/" ? "index.html" : decodedPath.replace(/^[/\\]+/, "");
+    const filePath = resolve(resolvedDist, relative);
+    if (filePath !== resolvedDist && !filePath.startsWith(resolvedDist + sep)) {
+      return withSecurityHeaders(new Response("Forbidden", { status: 403 }));
+    }
+    if (existsSync(filePath) && statSync(filePath).isFile()) {
+      const file = Bun.file(filePath);
+      const res = new Response(file);
+      return withSecurityHeaders(res, filePath.endsWith(".html") ? getHtmlCsp(filePath) : undefined);
     }
     // SPA fallback: unknown non-asset paths get the app shell.
-    const lastSegment = url.pathname.split("/").pop() ?? "";
+    const lastSegment = decodedPath.split("/").pop() ?? "";
     if (!lastSegment.includes(".")) {
-      const indexPath = join(clientDist, "index.html");
-      if (existsSync(indexPath)) {
-        return new Response(Bun.file(indexPath));
+      const indexPath = join(resolvedDist, "index.html");
+      if (existsSync(indexPath) && statSync(indexPath).isFile()) {
+        return withSecurityHeaders(new Response(Bun.file(indexPath)), getHtmlCsp(indexPath));
       }
     }
-    return new Response("Not found", { status: 404 });
+    return withSecurityHeaders(new Response("Not found", { status: 404 }));
   },
 });
 

@@ -418,6 +418,7 @@ export function ManageView({
                             onBlur={() => saveMvp(p)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                 e.preventDefault();
                                 saveMvp(p);
                               } else if (e.key === "Escape") {
