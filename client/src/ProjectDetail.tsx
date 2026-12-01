@@ -8,7 +8,7 @@ import { api, type ApiResponse } from "./api";
 import { EquipmentForm, KbForm, ProjectForm, StageForm } from "./forms";
 import { StageFlows } from "./FlowView";
 import { KbDetailBody } from "./KbView";
-import { ProjectResourcesTab } from "./ProjectResourcesTab";
+import { FilePathInput, ProjectResourcesTab, ResourcePreviewDialog } from "./ProjectResourcesTab";
 import {
 BUCKET_META,
 ConfirmDelete,
@@ -413,11 +413,13 @@ function ResourcesForThisStage({
   stage,
   resources,
   onAttach,
+  onPreview,
   compact = false,
 }: {
   stage: Stage;
   resources: ProjectResource[];
   onAttach: () => void;
+  onPreview: (resource: ProjectResource) => void;
   compact?: boolean;
 }) {
   const entries = resources.filter((r) => r.stageIds.includes(stage.id));
@@ -457,14 +459,14 @@ function ResourcesForThisStage({
             const chipCls = "flex max-w-[16rem] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-alt)] py-1 pl-1.5 pr-2.5 text-xs font-medium text-[var(--text)]";
             return (
               <li key={resource.id}>
-                {href ? (
-                  <a className={chipCls} href={href} target="_blank" rel="noopener noreferrer" title={resource.kind === "file" ? (resource.localPath ?? resource.name) : (resource.url ?? resource.name)}>
+                {resource.kind === "web" && href ? (
+                  <a className={chipCls} href={href} target="_blank" rel="noopener noreferrer" title={resource.url ?? resource.name}>
                     {inner}
                   </a>
                 ) : (
-                  <span className={chipCls} title="File not found at its saved path">
+                  <button type="button" className={chipCls} onClick={() => onPreview(resource)} title={resource.kind === "file" ? (resource.localPath ?? resource.name) : resource.name}>
                     {inner}
-                  </span>
+                  </button>
                 )}
               </li>
             );
@@ -550,7 +552,7 @@ function AttachResourcesSheet({
         >
           <p className="text-sm font-semibold text-[var(--text)]">Add a new file reference to this stage</p>
           <label className={labelCls} htmlFor="attach-path">File path</label>
-          <input id="attach-path" className={inputCls} required maxLength={2000} placeholder="C:\Users\you\Documents\quote.pdf" value={path} onChange={(event) => setPath(event.target.value)} />
+          <FilePathInput id="attach-path" value={path} onChange={setPath} />
           <label className={labelCls} htmlFor="attach-note">Note (optional)</label>
           <input id="attach-note" className={inputCls} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
           <div>
@@ -599,6 +601,7 @@ export function ProjectDetail({
   });
   const resourcesAll = projectResources.data?.resources ?? [];
   const [attachStage, setAttachStage] = useState<Stage | null>(null);
+  const [previewResource, setPreviewResource] = useState<ProjectResource | null>(null);
   // Page tabs, after the reference layout: Overview / Stages /
   // Knowledge / Calls. Everything that used to stack down one long
   // page now lives under its tab; the header above stays put.
@@ -1865,6 +1868,7 @@ export function ProjectDetail({
                 stage={selectedStage}
                 resources={resourcesAll}
                 onAttach={() => setAttachStage(selectedStage)}
+                onPreview={setPreviewResource}
                 compact
               />
               <div className="mt-5 border-t border-[var(--border)] pt-4">
@@ -2045,7 +2049,7 @@ export function ProjectDetail({
                 </div>
               )}
               <ReadForThisStage stage={stage} linkedKb={linkedKb} onOpen={openStageKb} />
-              <ResourcesForThisStage stage={stage} resources={resourcesAll} onAttach={() => setAttachStage(stage)} />
+              <ResourcesForThisStage stage={stage} resources={resourcesAll} onAttach={() => setAttachStage(stage)} onPreview={setPreviewResource} />
               {stage.equipment.length > 0 && <StageBudget stage={stage} />}
 
               {/* Equipment by bucket - each bucket is its own panel,
@@ -2484,7 +2488,7 @@ export function ProjectDetail({
                 ? safeExternalUrl(resource.url)
                 : resource.available ? `/attachments/${resource.id}/content` : null;
               const visual = isImage && resource.available ? (
-                <img src={`/attachments/${resource.id}/content`} alt="" width={112} height={56} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                <img src={`/attachments/${resource.id}/content`} alt="" width={112} height={56} loading="lazy" decoding="async" className="h-full w-full bg-[#0c0c0e] object-contain" />
               ) : resource.kind === "web" ? (
                 <Link2 size={20} aria-hidden="true" className="text-[var(--dim)]" />
               ) : !resource.available ? (
@@ -2495,16 +2499,16 @@ export function ProjectDetail({
               const cardCls = "flex w-28 flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]";
               return (
                 <li key={resource.id}>
-                  {href ? (
+                  {resource.kind === "web" && href ? (
                     <a className={cardCls} href={href} target="_blank" rel="noopener noreferrer" title={resource.name}>
                       <span className="flex h-14 items-center justify-center overflow-hidden bg-[var(--surface-alt)]">{visual}</span>
                       <span className="truncate px-1.5 py-1 text-[11px] font-medium text-[var(--text)]">{resource.name}</span>
                     </a>
                   ) : (
-                    <span className={cardCls} title="File not found at its saved path">
+                    <button type="button" className={`${cardCls} text-left`} onClick={() => setPreviewResource(resource)} title={resource.name}>
                       <span className="flex h-14 items-center justify-center overflow-hidden bg-[var(--surface-alt)]">{visual}</span>
                       <span className="truncate px-1.5 py-1 text-[11px] font-medium text-[var(--text)]">{resource.name}</span>
-                    </span>
+                    </button>
                   )}
                 </li>
               );
@@ -2723,6 +2727,7 @@ export function ProjectDetail({
         </div>
       )}
 
+      <ResourcePreviewDialog resource={previewResource} onClose={() => setPreviewResource(null)} />
       {attachStage && (
         <AttachResourcesSheet
           projectId={projectId}

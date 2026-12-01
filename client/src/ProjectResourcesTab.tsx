@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText, FileWarning, Link2 } from "lucide-react";
+import { ArrowUp, FileText, FileWarning, Folder, Link2 } from "lucide-react";
 import { api, type ApiResponse } from "./api";
 import { ConfirmDelete, FormError, Sheet, formatDateTimeLabel, ghostBtn, inputCls, labelCls, primaryBtn, safeExternalUrl, smallGhostBtn } from "./ui";
 
@@ -70,6 +70,168 @@ function StagePicker({ stages, selected, onChange }: {
   );
 }
 
+/** A file path field with a Browse button: an in-app folder browser
+ *  driven by the local server, because a browser file picker can never
+ *  reveal a file's real path. Folders navigate, a file click fills the
+ *  field. Typing or pasting a path still works exactly as before. */
+export function FilePathInput({ id, value, onChange }: {
+  id: string;
+  value: string;
+  onChange: (path: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [folder, setFolder] = useState<string | undefined>(undefined);
+  const listing = useQuery({
+    queryKey: ["browseLocal", folder ?? ""],
+    queryFn: () => api.browseLocalFiles({ path: folder }),
+    enabled: open,
+  });
+  const data = listing.data;
+  const joinPath = (name: string) => {
+    if (!data) return name;
+    const sep = data.path.includes("\\") ? "\\" : "/";
+    return data.path.endsWith(sep) ? data.path + name : data.path + sep + name;
+  };
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input id={id} className={`${inputCls} min-w-0 flex-1`} required maxLength={2000} placeholder="C:\\Users\\you\\Documents\\quote.pdf" value={value} onChange={(event) => onChange(event.target.value)} />
+        <button type="button" className={ghostBtn} aria-expanded={open} onClick={() => setOpen((v) => !v)}>Browse</button>
+      </div>
+      {open && (
+        <div className="mt-2 overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+          <div className="flex items-center gap-2 border-b border-[var(--border)] px-2 py-1.5">
+            <p className="min-w-0 flex-1 break-all text-xs font-medium text-[var(--text)]">{data?.path ?? "Loading..."}</p>
+            <button type="button" className={smallGhostBtn} disabled={!data?.parent} onClick={() => data?.parent && setFolder(data.parent)}>
+              <ArrowUp size={13} aria-hidden="true" /> Up
+            </button>
+          </div>
+          {data && data.roots.length > 1 && (
+            <div className="flex flex-wrap gap-1 border-b border-[var(--border)] px-2 py-1.5">
+              {data.roots.map((root) => (
+                <button key={root} type="button" onClick={() => setFolder(root)} className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] font-medium text-[var(--dim)] hover:text-[var(--text)]">
+                  {root}
+                </button>
+              ))}
+            </div>
+          )}
+          {listing.isPending && <p className="px-2 py-2 text-xs text-[var(--dim)]">Loading folder...</p>}
+          {listing.isError && <p role="alert" className="px-2 py-2 text-xs text-[var(--danger)]">{listing.error instanceof Error ? listing.error.message : "Could not read that folder."}</p>}
+          {data && (
+            <ul className="max-h-52 overflow-auto py-1">
+              {data.entries.map((entry) => (
+                <li key={entry.name}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm text-[var(--text)] hover:bg-[var(--surface-alt)]"
+                    onClick={() => {
+                      const full = joinPath(entry.name);
+                      if (entry.kind === "dir") setFolder(full);
+                      else { onChange(full); setOpen(false); }
+                    }}
+                  >
+                    {entry.kind === "dir"
+                      ? <Folder size={15} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                      : <FileText size={15} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />}
+                    <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                    {entry.kind === "file" && <span className="shrink-0 text-[11px] text-[var(--dim)]">{formatBytes(entry.size)}</span>}
+                  </button>
+                </li>
+              ))}
+              {data.entries.length === 0 && <li className="px-2 py-2 text-xs text-[var(--dim)]">This folder is empty.</li>}
+            </ul>
+          )}
+          {data?.truncated && <p className="border-t border-[var(--border)] px-2 py-1.5 text-[11px] text-[var(--dim)]">Showing the first 500 entries.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The internal preview window for one resource: images and videos
+ *  show in full inside the app, documents get their details with an
+ *  Open button, a missing file explains itself, and a web link offers
+ *  its address. Used by the Resources tab, the stage strips and the
+ *  Overview panel, so a resource opens the same way everywhere. */
+export function ResourcePreviewDialog({ resource, onClose, onRemove, removing }: {
+  resource: Resource | null;
+  onClose: () => void;
+  onRemove?: () => void;
+  removing?: boolean;
+}) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (resource && !dialog.open) dialog.showModal();
+    else if (!resource && dialog.open) dialog.close();
+  }, [resource]);
+  if (!resource) return null;
+  const category = categoryOf(resource);
+  const safeUrl = resource.kind === "web" ? safeExternalUrl(resource.url) : null;
+  const contentUrl = `/attachments/${resource.id}/content`;
+  return (
+    <dialog ref={dialogRef} onClose={onClose} aria-labelledby="resource-preview-title" className="m-auto max-h-[90dvh] max-w-[min(94vw,72rem)] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--text)] shadow-2xl backdrop:bg-black/75">
+      <figure>
+        <div className="mb-2 flex items-start justify-between gap-3">
+          <h2 id="resource-preview-title" className="min-w-0 break-words text-sm font-semibold">{resource.name}</h2>
+          <form method="dialog"><button type="submit" className={smallGhostBtn} aria-label="Close preview">Close</button></form>
+        </div>
+        {category === "images" && resource.available && (
+          <img src={contentUrl} alt={resource.name} width={1600} height={1200} decoding="async" className="block max-h-[74dvh] max-w-full bg-[#0c0c0e] object-contain" />
+        )}
+        {category === "videos" && resource.available && (
+          <video className="block max-h-[74dvh] max-w-full bg-black object-contain" controls preload="metadata" width={1280} height={720} aria-label={resource.name}>
+            <source src={contentUrl} type={resource.mimeType} />
+            Your browser does not support this video.
+          </video>
+        )}
+        {resource.kind === "file" && !resource.available && (
+          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+            <FileWarning size={30} aria-hidden="true" className="text-[var(--danger)]" />
+            <p className="text-sm font-semibold">File not found</p>
+            <p className="max-w-full break-all text-xs text-[var(--dim)]">{resource.localPath ?? "Its saved location is empty."}</p>
+            <p className="text-xs text-[var(--dim)]">The file was moved, renamed or deleted. The reference still points at the path above.</p>
+          </div>
+        )}
+        {category === "files" && resource.available && (
+          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+            <FileText size={36} aria-hidden="true" className="text-[var(--dim)]" />
+            <span className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[11px] font-bold tracking-wide text-[var(--dim)]">{extensionOf(resource.name)}</span>
+            <p className="max-w-full break-all text-xs text-[var(--dim)]">{resource.localPath}</p>
+          </div>
+        )}
+        {category === "links" && (
+          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+            <Link2 size={36} aria-hidden="true" className="text-[var(--dim)]" />
+            <p className="max-w-full break-all text-sm text-[var(--dim)]">{safeUrl}</p>
+          </div>
+        )}
+        <figcaption className="mt-2 text-xs text-[var(--dim)]">
+          {resource.kind === "web"
+            ? `Web link · Added ${formatDateTimeLabel(resource.addedAt)}`
+            : `${formatBytes(resource.size)} · Added ${formatDateTimeLabel(resource.addedAt)}`}
+          {resource.note ? ` · ${resource.note}` : ""}
+        </figcaption>
+        <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+          {onRemove
+            ? <ConfirmDelete label="Remove" confirmLabel="Tap again to remove" pending={removing} onConfirm={onRemove} />
+            : <span />}
+          <span className="flex gap-2">
+            {resource.kind === "file" && resource.available && category !== "images" && category !== "videos" && (
+              <a className={smallGhostBtn} href={contentUrl} target="_blank" rel="noopener noreferrer">Open file</a>
+            )}
+            {resource.kind === "web" && safeUrl && (
+              <a className={smallGhostBtn} href={safeUrl} target="_blank" rel="noopener noreferrer">Open link</a>
+            )}
+            <form method="dialog"><button type="submit" className={smallGhostBtn}>Close preview</button></form>
+          </span>
+        </footer>
+      </figure>
+    </dialog>
+  );
+}
+
 export function ProjectResourcesTab({ projectId }: { projectId: number }) {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
@@ -86,7 +248,6 @@ export function ProjectResourcesTab({ projectId }: { projectId: number }) {
   const [linkNote, setLinkNote] = useState("");
   const [linkStages, setLinkStages] = useState<number[]>([]);
   const [preview, setPreview] = useState<Resource | null>(null);
-  const previewDialog = useRef<HTMLDialogElement | null>(null);
 
   const resources = useQuery({
     queryKey: ["projectResources", projectId],
@@ -118,13 +279,6 @@ export function ProjectResourcesTab({ projectId }: { projectId: number }) {
       if (sortBy === "oldest") return a.addedAt.localeCompare(b.addedAt) || a.id - b.id;
       return a.name.localeCompare(b.name);
     });
-
-  useEffect(() => {
-    const dialog = previewDialog.current;
-    if (!dialog) return;
-    if (preview && !dialog.open) dialog.showModal();
-    else if (!preview && dialog.open) dialog.close();
-  }, [preview]);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["projectResources", projectId] });
   const onError = (error: unknown) => setFormError(error instanceof Error ? error.message : "Something went wrong.");
@@ -263,7 +417,7 @@ export function ProjectResourcesTab({ projectId }: { projectId: number }) {
               If you later move or rename it, the reference will show as not found until you add it again.
             </p>
             <label className={labelCls} htmlFor="resource-path">File path</label>
-            <input id="resource-path" className={inputCls} required maxLength={2000} placeholder="C:\Users\you\Documents\quote.pdf" value={path} onChange={(event) => setPath(event.target.value)} />
+            <FilePathInput id="resource-path" value={path} onChange={setPath} />
             <label className={labelCls} htmlFor="resource-file-name">Display name (optional)</label>
             <input id="resource-file-name" className={inputCls} maxLength={255} placeholder="Defaults to the file name" value={fileName} onChange={(event) => setFileName(event.target.value)} />
             <label className={labelCls} htmlFor="resource-file-note">Note (optional)</label>
@@ -297,20 +451,12 @@ export function ProjectResourcesTab({ projectId }: { projectId: number }) {
         </Sheet>
       )}
 
-      <dialog ref={previewDialog} onClose={() => setPreview(null)} aria-labelledby="resource-image-title" className="m-auto max-h-[90dvh] max-w-[min(94vw,72rem)] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--text)] shadow-2xl backdrop:bg-black/75">
-        {preview && <figure>
-          <div className="mb-2 flex items-start justify-between gap-3">
-            <h2 id="resource-image-title" className="text-sm font-semibold">{preview.name}</h2>
-            <form method="dialog"><button type="submit" className={smallGhostBtn} aria-label="Close image preview">Close</button></form>
-          </div>
-          <img src={`/attachments/${preview.id}/content`} alt={preview.name} width={1600} height={1200} decoding="async" className="block max-h-[78dvh] max-w-full object-contain" />
-          {preview.note && <figcaption className="mt-2 text-sm text-[var(--dim)]">{preview.note}</figcaption>}
-          <footer className="mt-3 flex flex-wrap justify-between gap-2 border-t border-[var(--border)] pt-3">
-            <ConfirmDelete label="Remove" confirmLabel="Tap again to remove" pending={remove.isPending} onConfirm={() => remove.mutate(preview)} />
-            <form method="dialog"><button type="submit" className={smallGhostBtn}>Close preview</button></form>
-          </footer>
-        </figure>}
-      </dialog>
+      <ResourcePreviewDialog
+        resource={preview}
+        onClose={() => setPreview(null)}
+        onRemove={() => { if (preview) remove.mutate(preview); }}
+        removing={remove.isPending}
+      />
     </section>
   );
 }
@@ -331,8 +477,8 @@ function ResourceCard({ resource, stageNumber, onStageBadge, onPreview, onRemove
     <li>
       <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
         {category === "images" && resource.available && (
-          <button type="button" className="block aspect-[16/9] w-full overflow-hidden bg-[var(--surface-alt)]" aria-label={`View image: ${resource.name}`} onClick={onPreview}>
-            <img src={contentUrl} alt="" width={800} height={450} loading="lazy" decoding="async" className="block h-full w-full object-cover transition-transform duration-200 hover:scale-[1.03]" />
+          <button type="button" className="block aspect-[16/9] w-full overflow-hidden bg-[#0c0c0e]" aria-label={`View image: ${resource.name}`} onClick={onPreview}>
+            <img src={contentUrl} alt="" width={800} height={450} loading="lazy" decoding="async" className="block h-full w-full object-contain" />
           </button>
         )}
         {category === "videos" && resource.available && (

@@ -13,7 +13,7 @@ import { defineAction, z, type ActionsModule, type Ctx } from "@hatch/space-sdk"
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { unlink } from "node:fs/promises";
-import { inspectLocalFile, resolveResourceFile, resourceAvailable } from "./resource-storage";
+import { inspectLocalFile, listLocalDirectory, resolveResourceFile, resourceAvailable } from "./resource-storage";
 import * as schema from "./schema";
 
 // The project's Development Stage (stored in the `status` column).
@@ -1407,6 +1407,25 @@ export const Actions = {
           updatedAt: r.updatedAt.toISOString(),
         })),
       };
+    },
+  }),
+
+  browseLocalFiles: defineAction({
+    description: "Lists one folder on this machine for the in-app file browser: subfolders and files with sizes, the parent folder, and the drive roots on Windows. Read-only - nothing is opened or changed. With no path, starts at the user's home folder.",
+    request: z.object({ path: z.string().trim().max(2000).optional() }),
+    response: z.object({
+      path: z.string(),
+      parent: z.string().nullable(),
+      roots: z.array(z.string()),
+      entries: z.array(z.object({
+        name: z.string(),
+        kind: z.enum(["dir", "file"]),
+        size: z.number(),
+      })),
+      truncated: z.boolean(),
+    }),
+    async handler(_ctx, args) {
+      return listLocalDirectory(args.path);
     },
   }),
 
