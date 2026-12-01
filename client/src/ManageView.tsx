@@ -37,8 +37,9 @@ const STAGE_ORDER: Record<string, number> = {
 const OP_ORDER: Record<string, number> = {
   active: 0,
   on_hold: 1,
-  rejected: 2,
-  archived: 3,
+  dormant: 2,
+  rejected: 3,
+  archived: 4,
 };
 const PRIORITY_ORDER: Record<string, number> = {
   critical: 0,

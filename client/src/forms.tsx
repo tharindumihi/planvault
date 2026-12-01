@@ -371,6 +371,7 @@ export function ProjectForm({
           >
             <option value="active">Active</option>
             <option value="on_hold">On Hold</option>
+            <option value="dormant">Dormant</option>
             <option value="rejected">Rejected</option>
             <option value="archived">Archived</option>
           </select>

@@ -89,6 +89,7 @@ const STATUS_LABEL: Record<Detail["project"]["status"], string> = {
 const OP_STATUS_LABEL: Record<Detail["project"]["operationalStatus"], string> = {
   active: "Active",
   on_hold: "On Hold",
+  dormant: "Dormant",
   rejected: "Rejected",
   archived: "Archived",
 };

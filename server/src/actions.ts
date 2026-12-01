@@ -17,7 +17,7 @@ import * as schema from "./schema";
 // The project's Development Stage (stored in the `status` column).
 const projectStatus = z.enum(["idea", "research", "planning", "building", "prototype", "operational", "expansion"]);
 // The project's Operational Status: whether it is live right now.
-const operationalStatus = z.enum(["active", "on_hold", "rejected", "archived"]);
+const operationalStatus = z.enum(["active", "on_hold", "dormant", "rejected", "archived"]);
 const projectPriority = z.enum(["low", "medium", "high", "critical"]);
 const stageStatus = z.enum(["not_started", "current", "done"]);
 const bucket = z.enum(["buy_now", "buy_later", "dont_buy_yet"]);

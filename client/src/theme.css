@@ -145,6 +145,7 @@
   --stage-expansion-text: #a8570c;
   --op-active-text: #1e8449;
   --op-on-hold-text: #9e6300;
+  --op-dormant-text: #5d7183;
   --op-rejected-text: #c02b2c;
   --op-archived-text: #596468;
   /* Table row hover: a neutral zinc step away from the white cells. */
@@ -196,6 +197,7 @@
     --stage-expansion-text: #e67e22;
     --op-active-text: #27ae60;
     --op-on-hold-text: #f39c12;
+    --op-dormant-text: #a3b8c6;
     --op-rejected-text: #e55353;
     --op-archived-text: #8a959a;
     --teal: #2dd4bf;
@@ -272,6 +274,7 @@
     --stage-expansion-text: #e67e22;
     --op-active-text: #27ae60;
     --op-on-hold-text: #f39c12;
+    --op-dormant-text: #a3b8c6;
     --op-rejected-text: #e55353;
     --op-archived-text: #8a959a;
     --teal: #2dd4bf;

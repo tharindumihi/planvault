@@ -47,7 +47,7 @@ export const projects = sqliteTable("projects", {
   // The project's Operational Status: whether it is live right now,
   // separate from how far it has developed. Active by default.
   operationalStatus: text("operational_status", {
-    enum: ["active", "on_hold", "rejected", "archived"],
+    enum: ["active", "on_hold", "dormant", "rejected", "archived"],
   })
     .notNull()
     .default("active"),

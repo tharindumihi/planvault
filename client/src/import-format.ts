@@ -25,7 +25,7 @@ Project fields:
 - "category" (string): a short grouping word, for example "Software", "Community" or "Business".
 - "audience" (string): who the project is for.
 - "status" (string): the development stage, one of "idea", "research", "planning", "building", "prototype", "operational", "expansion". Default "idea".
-- "operationalStatus" (string): one of "active", "on_hold", "rejected", "archived". Default "active".
+- "operationalStatus" (string): one of "active", "on_hold", "dormant", "rejected", "archived". Default "active".
 - "priority" (string): one of "low", "medium", "high", "critical". Default "medium".
 - "complexity" (string): for example "Low", "Medium" or "High" - only if it came up in the conversation.
 - "difficulty" (string): the same scale as complexity - only if it came up.

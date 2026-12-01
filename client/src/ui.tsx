@@ -1581,6 +1581,7 @@ export const DEV_STAGE_META: Record<string, { label: string; hex: string; text: 
 export const OP_STATUS_META: Record<string, { label: string; hex: string; text: string }> = {
   active: { label: "Active", hex: "#27ae60", text: "var(--op-active-text)" },
   on_hold: { label: "On Hold", hex: "#f39c12", text: "var(--op-on-hold-text)" },
+  dormant: { label: "Dormant", hex: "#8395a7", text: "var(--op-dormant-text)" },
   rejected: { label: "Rejected", hex: "#d63031", text: "var(--op-rejected-text)" },
   archived: { label: "Archived", hex: "#636e72", text: "var(--op-archived-text)" },
 };
