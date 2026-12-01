@@ -10,3 +10,7 @@ audits/
 .env
 dist/
 *.log
+.agents/
+skills-lock.json
+run.bat
+*.tsbuildinfo
