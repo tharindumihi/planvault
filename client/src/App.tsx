@@ -1125,7 +1125,7 @@ function CompactProjectGrid({
           className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
         >
           <button type="button" className="flex flex-1 flex-col p-4 text-left" onClick={() => onOpenProject(p.id)}>
-            <span className="block truncate font-display text-lg font-extrabold leading-tight tracking-tight text-[var(--card-text)]" title={p.name}>
+            <span className="block truncate font-display text-[15px] font-extrabold leading-snug tracking-tight text-[var(--card-text)]" title={p.name}>
               {p.name}
             </span>
             <span className="mt-2 flex items-center gap-1.5">
@@ -1180,6 +1180,12 @@ function CompactProjectGrid({
                     : "not set"}
               </span>
             </span>
+            {p.audience && (
+              <span className="mt-1 block truncate text-xs text-[var(--card-soft)]" title={p.audience}>
+                <span className="font-bold uppercase tracking-wide text-[var(--card-dim)]">For: </span>
+                <span className="font-semibold text-[var(--card-text)]">{p.audience}</span>
+              </span>
+            )}
             {p.nextAction && (
               <span className="mt-1 block truncate text-xs text-[var(--card-soft)]" title={p.nextAction}>
                 <span className="font-bold uppercase tracking-wide text-[var(--card-dim)]">Next: </span>
