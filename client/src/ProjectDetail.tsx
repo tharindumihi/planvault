@@ -3570,8 +3570,9 @@ function WorkflowStepForm({
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     const cleanTitle = title.trim().replace(/\s+/g, " ");
-    if (!cleanTitle) {
-      setError("Give the step a title first.");
+    const cleanDescription = description.trim().replace(/\s+/g, " ");
+    if (!cleanTitle && !cleanDescription) {
+      setError("Write a title or a description first.");
       return;
     }
     let position: number | undefined;
@@ -3591,8 +3592,8 @@ function WorkflowStepForm({
       setError("Step must be a whole number, 1 or more.");
       return;
     }
-    const cleanDescription = description.trim().replace(/\s+/g, " ");
-    const text = cleanDescription ? `${cleanTitle} - ${cleanDescription}` : cleanTitle;
+    const text =
+      cleanTitle && cleanDescription ? `${cleanTitle} - ${cleanDescription}` : cleanTitle || cleanDescription;
     setError(null);
     if (await onSubmit({ text, position })) onClose();
     else setError(editing ? "Could not save the step. Try again." : "Could not add the step. Try again.");
@@ -3603,7 +3604,7 @@ function WorkflowStepForm({
       <form onSubmit={(ev) => void submit(ev)} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="workflow-step-title">
-            Title
+            Title (optional)
           </label>
           <input
             id="workflow-step-title"
@@ -3660,7 +3661,11 @@ function WorkflowStepForm({
           </p>
         </div>
         <FormError message={error} />
-        <button type="submit" className={primaryBtn} disabled={pending || !title.trim()}>
+        <button
+          type="submit"
+          className={primaryBtn}
+          disabled={pending || (!title.trim() && !description.trim())}
+        >
           {editing ? "Save step" : "Add step"}
         </button>
       </form>
