@@ -281,7 +281,7 @@ function ProjectWorkflowDashboard({
   deletingPending: boolean;
   onToggleWorkflowStep: (args: { stageId: number; text: string; ids: number[]; done: boolean }) => Promise<boolean>;
   onAddWorkflowStep: (args: { text: string; insertAt?: number }) => Promise<boolean>;
-  onUpdateWorkflowStep: (args: { id: number; text: string }) => Promise<boolean>;
+  onUpdateWorkflowStep: (args: { id: number; text: string; moveTo?: number }) => Promise<boolean>;
   onDeleteWorkflowStep: (id: number) => Promise<boolean>;
 }) {
   const steps = guide.steps.map((step) => {
@@ -294,13 +294,23 @@ function ProjectWorkflowDashboard({
   });
   const [addStepOpen, setAddStepOpen] = useState(false);
   const [editingStepId, setEditingStepId] = useState<number | null>(null);
-  const [editText, setEditText] = useState("");
-  const [editError, setEditError] = useState<string | null>(null);
   const editButtonRefs = useRef(new Map<number, HTMLButtonElement>());
   const restoreEditFocusRef = useRef<number | null>(null);
   const topNoticeText =
     guide.guardrails[0] || guide.summary || "Use the steps below to complete this stage.";
   const topNoticeIsConstraint = guide.guardrails.length > 0;
+  const editingStep = (() => {
+    if (editingStepId === null) return null;
+    const index = steps.findIndex((step) => step.checklistId === editingStepId);
+    if (index < 0) return null;
+    const step = steps[index];
+    if (!step) return null;
+    return { id: editingStepId, index, title: step.title, description: step.description };
+  })();
+  const closeStepEdit = () => {
+    restoreEditFocusRef.current = editingStepId;
+    setEditingStepId(null);
+  };
   const firstIncomplete = steps.findIndex((step) => !step.done);
   const [activeIndex, setActiveIndex] = useState(() =>
     firstIncomplete >= 0 ? firstIncomplete : Math.max(steps.length - 1, 0),
@@ -314,23 +324,6 @@ function ProjectWorkflowDashboard({
     restoreEditFocusRef.current = null;
   }, [editingStepId]);
 
-  const saveStepEdit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (editingStepId === null || pending) return;
-    const text = editText.trim();
-    if (!text) {
-      setEditError("Write the step first.");
-      return;
-    }
-    const savedStepId = editingStepId;
-    const saved = await onUpdateWorkflowStep({ id: editingStepId, text });
-    if (saved) {
-      restoreEditFocusRef.current = savedStepId;
-      setEditingStepId(null);
-      setEditText("");
-      setEditError(null);
-    } else setEditError("Could not save the step. Try again.");
-  };
 
   const toggleStep = async (stepIndex: number) => {
     const step = steps[stepIndex];
@@ -447,7 +440,6 @@ function ProjectWorkflowDashboard({
           const StepIcon = workflowStepIcon(step.title + " " + step.description);
           const stepLabel = step.title || step.description || `step ${index + 1}`;
           const checklistItem = step.items.length === 1 ? step.items[0] : undefined;
-          const isEditing = checklistItem !== undefined && editingStepId === checklistItem.id;
           return (
             <article
               key={step.checklistId ?? `${step.title}-${index}`}
@@ -455,47 +447,6 @@ function ProjectWorkflowDashboard({
                 active ? "border-[var(--teal-solid)]" : "border-[var(--border)]"
               }`}
             >
-              {isEditing ? (
-                <form className="flex flex-1 flex-col gap-3 p-3" onSubmit={(event) => void saveStepEdit(event)}>
-                  <label htmlFor={`workflow-step-edit-${editingStepId}`} className="text-xs font-semibold text-[var(--text)]">
-                    Step text
-                  </label>
-                  <input
-                    id={`workflow-step-edit-${editingStepId}`}
-                    className={inputCls}
-                    maxLength={300}
-                    required
-                    value={editText}
-                    aria-invalid={Boolean(editError)}
-                    aria-describedby={editError ? `workflow-step-edit-error-${editingStepId}` : undefined}
-                    onChange={(event) => {
-                      setEditText(event.target.value);
-                      setEditError(null);
-                    }}
-                    autoFocus
-                  />
-                  <FormError message={editError} id={`workflow-step-edit-error-${editingStepId}`} />
-                  <div className="mt-auto flex justify-end gap-2">
-                    <button
-                      type="button"
-                      className={smallGhostBtn}
-                      disabled={pending}
-                      onClick={() => {
-                        restoreEditFocusRef.current = editingStepId;
-                        setEditingStepId(null);
-                        setEditText("");
-                        setEditError(null);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    <button type="submit" className={smallGhostBtn} disabled={pending || !editText.trim()}>
-                      Save
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <>
                   <button
                     type="button"
                     aria-current={active ? "step" : undefined}
@@ -531,11 +482,7 @@ function ProjectWorkflowDashboard({
                             className={compactIconBtn}
                             aria-label={`Edit workflow step ${stepLabel}`}
                             disabled={pending}
-                            onClick={() => {
-                              setEditingStepId(checklistItem.id);
-                              setEditText(checklistItem.text);
-                              setEditError(null);
-                            }}
+                            onClick={() => setEditingStepId(checklistItem.id)}
                           >
                             <Pencil size={13} aria-hidden="true" />
                           </button>
@@ -564,19 +511,33 @@ function ProjectWorkflowDashboard({
                       Complete
                     </button>
                   </div>
-                </>
-              )}
             </article>
           );
         })}
       </div>
 
       {addStepOpen && (
-        <AddWorkflowStepForm
+        <WorkflowStepForm
           stepCount={steps.length}
           pending={pending}
-          onAdd={onAddWorkflowStep}
+          onSubmit={({ text, position }) => onAddWorkflowStep({ text, insertAt: position })}
           onClose={() => setAddStepOpen(false)}
+        />
+      )}
+
+      {editingStep && (
+        <WorkflowStepForm
+          stepCount={steps.length}
+          pending={pending}
+          initial={{
+            title: editingStep.title,
+            description: editingStep.description,
+            step: editingStep.index + 1,
+          }}
+          onSubmit={({ text, position }) =>
+            onUpdateWorkflowStep({ id: editingStep.id, text, moveTo: position })
+          }
+          onClose={closeStepEdit}
         />
       )}
 
@@ -3587,20 +3548,23 @@ function EquipmentTable({
   );
 }
 
-function AddWorkflowStepForm({
+function WorkflowStepForm({
   stepCount,
   pending,
-  onAdd,
+  initial,
+  onSubmit,
   onClose,
 }: {
   stepCount: number;
   pending: boolean;
-  onAdd: (args: { text: string; insertAt?: number }) => Promise<boolean>;
+  initial?: { title: string; description: string; step: number };
+  onSubmit: (args: { text: string; position?: number }) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [step, setStep] = useState("");
+  const editing = initial !== undefined;
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [step, setStep] = useState(initial ? String(initial.step) : "");
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (ev: FormEvent) => {
@@ -3610,25 +3574,32 @@ function AddWorkflowStepForm({
       setError("Give the step a title first.");
       return;
     }
-    let insertAt: number | undefined;
+    let position: number | undefined;
     const stepText = step.trim();
     if (stepText) {
       const parsed = Number(stepText);
       if (!Number.isInteger(parsed) || parsed < 1) {
-        setError("Step must be a whole number, 1 or more - or leave it empty for the last step.");
+        setError(
+          editing
+            ? "Step must be a whole number, 1 or more."
+            : "Step must be a whole number, 1 or more - or leave it empty for the last step.",
+        );
         return;
       }
-      insertAt = parsed;
+      position = parsed;
+    } else if (editing) {
+      setError("Step must be a whole number, 1 or more.");
+      return;
     }
     const cleanDescription = description.trim().replace(/\s+/g, " ");
     const text = cleanDescription ? `${cleanTitle} - ${cleanDescription}` : cleanTitle;
     setError(null);
-    if (await onAdd({ text, insertAt })) onClose();
-    else setError("Could not add the step. Try again.");
+    if (await onSubmit({ text, position })) onClose();
+    else setError(editing ? "Could not save the step. Try again." : "Could not add the step. Try again.");
   };
 
   return (
-    <Sheet title="Add workflow step" onClose={onClose}>
+    <Sheet title={editing ? "Edit workflow step" : "Add workflow step"} onClose={onClose}>
       <form onSubmit={(ev) => void submit(ev)} className="space-y-3">
         <div>
           <label className={labelCls} htmlFor="workflow-step-title">
@@ -3669,10 +3640,10 @@ function AddWorkflowStepForm({
             className={inputCls}
             type="number"
             min={1}
-            max={stepCount + 1}
+            max={editing ? stepCount : stepCount + 1}
             step={1}
             inputMode="numeric"
-            placeholder="Last step"
+            placeholder={editing ? undefined : "Last step"}
             value={step}
             onChange={(e) => {
               setStep(e.target.value);
@@ -3681,14 +3652,16 @@ function AddWorkflowStepForm({
             aria-describedby="workflow-step-position-hint"
           />
           <p id="workflow-step-position-hint" className="mt-1 text-xs text-[var(--dim)]">
-            Leave empty to add it as the last step. A number places it there - the steps after it
-            move down one.{" "}
-            {stepCount > 0 ? `This stage has ${stepCount} step${stepCount === 1 ? "" : "s"}.` : ""}
+            {editing
+              ? `This step is currently step ${initial.step} of ${stepCount}. A different number moves it there - the steps in between shift to fill.`
+              : `Leave empty to add it as the last step. A number places it there - the steps after it move down one.${
+                  stepCount > 0 ? ` This stage has ${stepCount} step${stepCount === 1 ? "" : "s"}.` : ""
+                }`}
           </p>
         </div>
         <FormError message={error} />
         <button type="submit" className={primaryBtn} disabled={pending || !title.trim()}>
-          Add step
+          {editing ? "Save step" : "Add step"}
         </button>
       </form>
     </Sheet>

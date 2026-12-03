@@ -1303,20 +1303,61 @@ export const Actions = {
   }),
 
   updateChecklistItem: defineAction({
-    description: "Renames a checklist item or toggles its done state.",
+    description:
+      "Renames a checklist item, toggles its done state, or moves it within its stage: moveTo is a 1-based position - the item takes that spot and the steps in between shift to fill.",
     request: z.object({
       id: z.number().int().positive(),
       text: z.string().trim().min(1).max(300).optional(),
       done: z.boolean().optional(),
+      moveTo: z.number().int().positive().optional(),
     }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const db = ctx.db<typeof schema>();
-      const { id, done, ...fields } = args;
-      await db
-        .update(schema.checklistItems)
-        .set({ ...fields, ...(done !== undefined ? { done: done ? 1 : 0 } : {}) })
-        .where(eq(schema.checklistItems.id, id));
+      const { id, done, moveTo, ...fields } = args;
+      if (moveTo !== undefined) {
+        const self = await db
+          .select({ stageId: schema.checklistItems.stageId })
+          .from(schema.checklistItems)
+          .where(eq(schema.checklistItems.id, id));
+        const stageId = self[0]?.stageId;
+        if (stageId !== undefined) {
+          const items = await db
+            .select({ id: schema.checklistItems.id, position: schema.checklistItems.position })
+            .from(schema.checklistItems)
+            .where(eq(schema.checklistItems.stageId, stageId))
+            .orderBy(asc(schema.checklistItems.position), asc(schema.checklistItems.id));
+          const from = items.findIndex((item) => item.id === id);
+          const to = Math.min(Math.max(moveTo - 1, 0), items.length - 1);
+          if (from >= 0 && to !== from) {
+            const reordered = [...items];
+            const [moved] = reordered.splice(from, 1);
+            if (moved) {
+              reordered.splice(to, 0, moved);
+              const shifts: BatchItem<"sqlite">[] = [];
+              reordered.forEach((item, index) => {
+                if (item.position !== index) {
+                  shifts.push(
+                    db
+                      .update(schema.checklistItems)
+                      .set({ position: index })
+                      .where(eq(schema.checklistItems.id, item.id)),
+                  );
+                }
+              });
+              if (shifts.length > 0) {
+                await db.batch(shifts as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+              }
+            }
+          }
+        }
+      }
+      if (fields.text !== undefined || done !== undefined) {
+        await db
+          .update(schema.checklistItems)
+          .set({ ...fields, ...(done !== undefined ? { done: done ? 1 : 0 } : {}) })
+          .where(eq(schema.checklistItems.id, id));
+      }
       ctx.invalidateQueries();
       return { ok: true };
     },

@@ -334,15 +334,23 @@ export function KbView({
       >
         Knowledge base
       </SectionTitle>
-      <p className="-mt-1 mb-4 text-sm text-[var(--dim)]">
-        Reusable know-how. Pick a project in the dropdown to see only that
-        project&apos;s knowledge. Each entry opens as a set of cards:
-        rule sections work as checklists (tick rules off while you review,
-        copy a whole section from the icon in its header), folder
-        structures open as a tappable tree, and spec sections sit in
-        their own card. Tap a colour code to copy it - prices on the
-        right of a row copy too.
-      </p>
+      <div className="-mt-1 mb-4 flex items-start gap-4">
+        <img
+          src="/kb-book.svg"
+          alt=""
+          aria-hidden="true"
+          className="hidden h-16 w-16 shrink-0 sm:block"
+        />
+        <p className="text-sm text-[var(--dim)]">
+          Reusable know-how. Pick a project in the dropdown to see only that
+          project&apos;s knowledge. Each entry opens as a set of cards:
+          rule sections work as checklists (tick rules off while you review,
+          copy a whole section from the icon in its header), folder
+          structures open as a tappable tree, and spec sections sit in
+          their own card. Tap a colour code to copy it - prices on the
+          right of a row copy too.
+        </p>
+      </div>
       {kb.data && kb.data.entries.length > 0 && (
         <div className="mb-4 space-y-2">
           <select
