@@ -34,6 +34,10 @@ export const ghostBtn =
   "inline-flex items-center justify-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm font-medium text-[var(--text)] disabled:opacity-50";
 export const smallGhostBtn =
   "inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text)] disabled:opacity-50 min-h-11";
+export const compactIconBtn =
+  "inline-flex h-7 min-h-0 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] transition-colors hover:bg-[var(--hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] disabled:cursor-not-allowed disabled:opacity-50";
+export const compactDangerIconBtn =
+  "inline-flex h-7 min-h-0 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] p-0 text-[var(--danger)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] disabled:cursor-not-allowed disabled:opacity-50";
 export const dangerBtn =
   "inline-flex items-center justify-center rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--danger)] min-h-11";
 
@@ -105,10 +109,12 @@ export function ConfirmDeleteIcon({
   label,
   onConfirm,
   pending,
+  compact = false,
 }: {
   label: string;
   onConfirm: () => void;
   pending?: boolean;
+  compact?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,7 +124,11 @@ export function ConfirmDeleteIcon({
   return (
     <button
       type="button"
-      className={armed ? dangerBtn : smallGhostBtn}
+      className={
+        compact
+          ? (armed ? compactDangerIconBtn : compactIconBtn)
+          : (armed ? dangerBtn : smallGhostBtn)
+      }
       aria-label={armed ? `Tap again to confirm: ${label}` : label}
       disabled={pending}
       onClick={() => {
@@ -131,11 +141,9 @@ export function ConfirmDeleteIcon({
         }
       }}
     >
-      {armed ? (
-        "Tap again to delete"
-      ) : (
-        <X size={14} aria-hidden="true" />
-      )}
+      {armed
+        ? compact ? <Check size={14} aria-hidden="true" /> : "Tap again to delete"
+        : <X size={compact ? 13 : 14} aria-hidden="true" />}
     </button>
   );
 }

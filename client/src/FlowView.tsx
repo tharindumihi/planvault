@@ -20,6 +20,7 @@ Repeat,
 RotateCcw,
 Ruler,
 Spline,
+Workflow,
 Wrench,
 type LucideIcon,
 } from "lucide-react";
@@ -31,6 +32,7 @@ ConfirmDelete,
 FormError,
 ProgressBar,
 Sheet,
+ghostBtn,
 inputCls,
 labelCls,
 primaryBtn,
@@ -41,6 +43,7 @@ const FIELDS = actionFields<typeof Actions>();
 
 type Flow = ApiResponse<typeof api, "getProject">["flows"][number];
 type FlowStep = Flow["steps"][number];
+type Stage = ApiResponse<typeof api, "getProject">["stages"][number];
 
 /** Step icons, picked per step in the step form. The key is stored on the
     step; an empty or unknown key falls back to the step number. */
@@ -155,6 +158,138 @@ export function StageFlows({
         <FlowForm
           projectId={projectId}
           stageId={stageId}
+          flow={flowForm.flow}
+          onClose={() => setFlowForm(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Project-wide workflow library. Stage cards keep their in-context
+    controls, while this view makes every saved flow discoverable from
+    one place and gives new project flows a visible home. */
+export function ProjectFlows({
+  projectId,
+  flows,
+  stages,
+  onError,
+}: {
+  projectId: number;
+  flows: Flow[];
+  stages: Stage[];
+  onError: (message: string) => void;
+}) {
+  const [flowForm, setFlowForm] = useState<{ flow?: Flow } | null>(null);
+  const stepCount = flows.reduce((total, flow) => total + flow.steps.length, 0);
+  const doneCount = flows.reduce(
+    (total, flow) => total + flow.steps.filter((step) => step.status === "done").length,
+    0,
+  );
+  const openFlowCount = flows.filter(
+    (flow) => flow.steps.length > 0 && flow.steps.some((step) => step.status !== "done"),
+  ).length;
+
+  return (
+    <div
+      role="tabpanel"
+      aria-labelledby={`project-${projectId}-flows-tab`}
+      tabIndex={0}
+      className="mt-5 space-y-4"
+    >
+      <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--teal-bg)] text-[var(--teal)]">
+              <Workflow size={21} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-xl font-extrabold tracking-tight text-[var(--text)]">
+                Interactive workflows
+              </h2>
+              <p className="mt-1 max-w-[70ch] text-sm leading-relaxed text-[var(--dim)]">
+                Save useful chat workflows here as guided steps. Open a step to read its details,
+                update progress, and follow the sequence without searching through stage notes.
+              </p>
+            </div>
+          </div>
+          {flows.length > 0 && (
+            <button
+              type="button"
+              className={`${smallGhostBtn} gap-1.5 border-[var(--teal-solid)] font-semibold text-[var(--teal)]`}
+              onClick={() => setFlowForm({})}
+            >
+              <Workflow size={16} aria-hidden="true" />
+              Add workflow
+            </button>
+          )}
+        </div>
+
+        {flows.length > 0 && (
+          <dl className="mt-5 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-4 sm:gap-3">
+            <div className="rounded-xl bg-[var(--surface-alt)] p-3">
+              <dt className="text-xs font-medium text-[var(--dim)]">Saved flows</dt>
+              <dd className="tnum mt-1 font-display text-xl font-extrabold text-[var(--text)]">{flows.length}</dd>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-alt)] p-3">
+              <dt className="text-xs font-medium text-[var(--dim)]">Open flows</dt>
+              <dd className="tnum mt-1 font-display text-xl font-extrabold text-[var(--text)]">{openFlowCount}</dd>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-alt)] p-3">
+              <dt className="text-xs font-medium text-[var(--dim)]">Steps completed</dt>
+              <dd className="tnum mt-1 font-display text-xl font-extrabold text-[var(--text)]">
+                {doneCount}<span className="text-sm font-semibold text-[var(--dim)]"> / {stepCount}</span>
+              </dd>
+            </div>
+          </dl>
+        )}
+      </section>
+
+      {flows.length === 0 ? (
+        <section className="rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)] px-5 py-10 text-center">
+          <p className="font-display text-lg font-bold text-[var(--text)]">No workflows saved yet</p>
+          <p className="mx-auto mt-1 max-w-[55ch] text-sm leading-relaxed text-[var(--dim)]">
+            Bring over an ordered flow from a chat: give it a title, a short purpose, and paste one
+            step per line. You can add step details and loop-backs after saving it.
+          </p>
+          <button
+            type="button"
+            className={`${smallGhostBtn} mt-4 gap-1.5 border-[var(--teal-solid)] font-semibold text-[var(--teal)]`}
+            onClick={() => setFlowForm({})}
+          >
+            <Workflow size={16} aria-hidden="true" />
+            Create the first flow
+          </button>
+        </section>
+      ) : (
+        <div className="space-y-4">
+          {flows.map((flow) => {
+            const stage = stages.find((item) => item.id === flow.stageId);
+            return (
+              <section key={flow.id} aria-label={`${flow.title} workflow`}>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[var(--dim)]">
+                    {stage ? stage.title : "Project-wide flow"}
+                  </p>
+                  <p className="text-xs text-[var(--dim)]">
+                    {flow.steps.length} {flow.steps.length === 1 ? "step" : "steps"}
+                  </p>
+                </div>
+                <FlowCard
+                  flow={flow}
+                  onError={onError}
+                  onEditFlow={() => setFlowForm({ flow })}
+                />
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {flowForm && (
+        <FlowForm
+          projectId={projectId}
+          stageId={flowForm.flow?.stageId ?? undefined}
           flow={flowForm.flow}
           onClose={() => setFlowForm(null)}
         />
@@ -311,7 +446,7 @@ export function FlowCard({
         {current && (
           <button
             type="button"
-            className={primaryBtn}
+            className={`${ghostBtn} border-[var(--teal-solid)] font-semibold text-[var(--teal)]`}
             disabled={advance.isPending}
             onClick={() => advance.mutate()}
           >
@@ -606,12 +741,12 @@ function FlowForm({
               id="flow-steps"
               className={inputCls}
               rows={6}
-              placeholder={"Sketch\nExtrude\nAdd holes\nAdd fillets\nExport STL\nPrint\nTest\nModify\nPrint again"}
+              placeholder={"Open the source diagram\nCheck the next step\nFollow the action\nConfirm the result"}
               value={stepsText}
               onChange={(e) => setStepsText(e.target.value)}
             />
             <p className="mt-1 text-xs text-[var(--dim)]">
-              You can add details, icons and a loop-back step afterwards by tapping a step.
+              Paste one ordered step per line. After saving, tap each step to add its detail, icon, or loop-back.
             </p>
           </div>
         )}

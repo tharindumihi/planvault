@@ -11,7 +11,6 @@ import {
   ghostBtn,
   inputCls,
   labelCls,
-  primaryBtn,
   smallGhostBtn,
 } from "./ui";
 
@@ -51,6 +50,8 @@ function parseImportText(text: string): ImportArgs {
 
 const codeBlockCls =
   "max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface-alt)] p-3 font-mono text-xs leading-relaxed text-[var(--text)]";
+const importActionBtn =
+  `${ghostBtn} border-[var(--teal-solid)] font-semibold text-[var(--teal)]`;
 
 /**
  * Door 1: the structured intake page. The user plans a project in any AI
@@ -162,7 +163,7 @@ export function ImportView({
           <code>{IMPORT_PROMPT}</code>
         </pre>
         <div className="mt-2 flex items-center gap-2">
-          <button type="button" className={primaryBtn} onClick={copyPrompt}>
+          <button type="button" className={importActionBtn} onClick={copyPrompt}>
             {promptCopied ? (
               <Check size={16} aria-hidden="true" />
             ) : (
@@ -192,7 +193,7 @@ export function ImportView({
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className={primaryBtn}
+            className={importActionBtn}
             disabled={mutation.isPending || text.trim().length === 0}
             onClick={runImport}
           >

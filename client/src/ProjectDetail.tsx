@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Check, ChevronDown, ChevronRight, CircleCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Info, Link2, Lock, Pause, Pencil, TriangleAlert, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Shield, TriangleAlert, Users } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { EquipmentForm, KbForm, ProjectForm, StageForm } from "./forms";
-import { StageFlows } from "./FlowView";
+import { ProjectFlows, StageFlows } from "./FlowView";
 import { KbDetailBody } from "./KbView";
 import { FilePathInput, ProjectResourcesTab, ResourcePreviewDialog } from "./ProjectResourcesTab";
 import {
@@ -25,6 +25,7 @@ SortHeaderLabel,
 StatusStamp,
 StructuredText,
 applySort,
+compactIconBtn,
 extractKeyPoints,
 dangerBtn,
 formatDateLabel,
@@ -49,8 +50,8 @@ type Stage = Detail["stages"][number];
 type Equipment = Stage["equipment"][number];
 type KbEntryFull = ApiResponse<typeof api, "listKb">["entries"][number];
 
-export type DetailTab = "overview" | "stages" | "knowledge" | "calls" | "resources";
-const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "knowledge", "calls", "resources"];
+export type DetailTab = "overview" | "stages" | "flows" | "knowledge" | "calls" | "resources";
+const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "flows", "knowledge", "calls", "resources"];
 
 /** First plain prose line of a KB body - the gist shown on a collapsed
  *  entry card in the Knowledge tab when the entry has no KEY POINTS. */
@@ -104,6 +105,511 @@ const STAGE_STATUS_LABEL: Record<Stage["status"], string> = {
   current: "Current stage",
   done: "Done",
 };
+
+type WorkflowStep = { checklistId?: number; title: string; description: string; text: string };
+type ProjectWorkflow = {
+  title: string;
+  summary: string;
+  steps: WorkflowStep[];
+  rules: string[];
+  guardrails: string[];
+};
+
+function cleanWorkflowText(text: string): string {
+  return text
+    .replace(/^#{1,6}\s*/, "")
+    .replace(/\*\*|__|\x60/g, "")
+    .replace(/^\s*(?:[-*+•]\s+|\d+[.)]\s+)/, "")
+    .trim();
+}
+
+function isWorkflowHeading(text: string): boolean {
+  const clean = cleanWorkflowText(text);
+  return /^(?:what to do|how|what not to do|(?:the )?six steps|how it runs(?:\s*[—:-].*)?|rules of engagement)$/i.test(clean);
+}
+
+function guidanceListItems(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^(?:[•*+-]\s+|\d+[.)]\s+)/.test(line))
+    .map(cleanWorkflowText)
+    .filter((line) => line && !isWorkflowHeading(line));
+}
+
+function guidanceCards(text: string): string[] {
+  const listed = guidanceListItems(text);
+  if (listed.length > 0) return listed;
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !isWorkflowHeading(line))
+    .flatMap((line) =>
+      line.replace(/([.!?])\s+(?=[A-Z0-9])/g, "$1\u0000")
+        .split("\u0000")
+        .map(cleanWorkflowText)
+        .filter(Boolean),
+    );
+}
+
+function workflowStepFromText(text: string): WorkflowStep {
+  const clean = cleanWorkflowText(text);
+  const splitAt = clean.search(/\s(?:[-–—]|:)\s/);
+  if (splitAt > 1 && splitAt <= 58) {
+    const title = clean.slice(0, splitAt).trim();
+    return {
+      title,
+      description: clean.slice(splitAt).replace(/^\s*(?:[-–—]|:)\s*/, "").trim(),
+      text: clean,
+    };
+  }
+  return { title: "", description: clean, text: clean };
+}
+
+function checklistForWorkflowStep(
+  step: WorkflowStep,
+  checklist: Stage["checklist"],
+) {
+  return step.checklistId === undefined
+    ? []
+    : checklist.filter((item) => item.id === step.checklistId);
+}
+
+function parseProjectWorkflow(stage: Stage): ProjectWorkflow {
+  const lines = stage.whatToDo.split(/\r?\n/).map((line) => line.trim());
+  const firstListIndex = lines.findIndex((line) =>
+    /^(?:[•*+-]\s+|\d+[.)]\s+)/.test(line),
+  );
+  const introLines = lines
+    .slice(0, firstListIndex < 0 ? lines.length : firstListIndex)
+    .filter((line) => line && !isWorkflowHeading(line))
+    .map(cleanWorkflowText);
+  const intro = introLines.join(" ").trim();
+  const lead = introLines[0] ?? "";
+  const separator = lead.search(/\s(?:[-–—]|:)\s/);
+  const hasTitleAndSummary = separator > 1 && separator <= 72;
+  const title = hasTitleAndSummary ? lead.slice(0, separator).trim() : stage.title;
+  const summary = hasTitleAndSummary
+    ? [lead.slice(separator).replace(/^\s*(?:[-–—]|:)\s*/, "").trim(), ...introLines.slice(1)].filter(Boolean).join(" ")
+    : intro;
+  const listedSteps = guidanceListItems(stage.whatToDo).map(workflowStepFromText);
+  let steps = stage.checklist.length > 0
+    ? stage.checklist.map((item) => ({
+        ...workflowStepFromText(item.text),
+        checklistId: item.id,
+      }))
+    : listedSteps.length > 1
+      ? listedSteps
+      : [];
+  if (steps.length === 0 && listedSteps.length > 0) steps = listedSteps;
+  if (steps.length === 0 && (stage.whatToDo.trim() || stage.outcome.trim())) {
+    steps = [workflowStepFromText(stage.whatToDo.trim() || stage.outcome.trim())];
+  }
+  return {
+    title,
+    summary,
+    steps,
+    rules: guidanceCards(stage.how),
+    guardrails: guidanceCards(stage.whatNotToDo),
+  };
+}
+
+function workflowStepIcon(text: string) {
+  if (/\b(git|repository|repo|branch|commit)\b/i.test(text)) return GitBranch;
+  if (/\b(folder|directory|docs|document|file|page)\b/i.test(text)) return Folder;
+  if (/\b(agent|ai|automate|automation)\b/i.test(text)) return Bot;
+  if (/\b(review|approve|verify|test|check)\b/i.test(text)) return ClipboardCheck;
+  if (/\b(security|secure|protect|lock|permission)\b/i.test(text)) return Lock;
+  return ListOrdered;
+}
+
+function workflowRuleTitle(text: string, index: number): string {
+  const clean = cleanWorkflowText(text);
+  const lead = clean.split(/[:.!?;—]/, 1)[0]?.trim() ?? "";
+  const words = lead.split(/\s+/).filter(Boolean);
+  return (words.slice(0, 5).join(" ") || "Rule " + (index + 1)).replace(/[,.]$/, "");
+}
+
+function workflowRuleExcerpt(text: string): string {
+  const words = cleanWorkflowText(text).split(/\s+/).filter(Boolean);
+  return words.length > 14 ? words.slice(0, 14).join(" ") + "…" : words.join(" ");
+}
+
+const WORKFLOW_CODE_TOKEN = /(\x60[^\x60]+\x60|\b[\w.-]+\.(?:md|txt|json|ya?ml|toml|ts|tsx|js|jsx|css|html|sql|env)\b|\b(?:[\w.-]+\/){1,3}[\w.-]*\/?|\bgit\s+(?:diff|commit|status|add|push|pull|log)\b)/gi;
+const WORKFLOW_CODE_TOKEN_CHECK = new RegExp(WORKFLOW_CODE_TOKEN.source, "i");
+
+function InlineWorkflowText({ text, active = false }: { text: string; active?: boolean }) {
+  return (
+    <>
+      {text.split(WORKFLOW_CODE_TOKEN).map((part, index) =>
+        WORKFLOW_CODE_TOKEN_CHECK.test(part) ? (
+          <code
+            key={`${part}-${index}`}
+            className={`rounded border px-1 py-0.5 font-mono text-[0.88em] ${
+              active
+                ? "border-[#0D1117]/20 bg-[#0D1117]/10 text-[#0D1117]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
+            }`}
+          >
+            {part}
+          </code>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+function ProjectWorkflowDashboard({
+  guide,
+  stageId,
+  stageDone,
+  checklist,
+  pending,
+  deletingPending,
+  onToggleWorkflowStep,
+  onAddWorkflowStep,
+  onUpdateWorkflowStep,
+  onDeleteWorkflowStep,
+}: {
+  guide: ProjectWorkflow;
+  stageId: number;
+  stageDone: boolean;
+  checklist: Stage["checklist"];
+  pending: boolean;
+  deletingPending: boolean;
+  onToggleWorkflowStep: (args: { stageId: number; text: string; ids: number[]; done: boolean }) => Promise<boolean>;
+  onAddWorkflowStep: (text: string) => Promise<boolean>;
+  onUpdateWorkflowStep: (args: { id: number; text: string }) => Promise<boolean>;
+  onDeleteWorkflowStep: (id: number) => Promise<boolean>;
+}) {
+  const steps = guide.steps.map((step) => {
+    const items = checklistForWorkflowStep(step, checklist);
+    return {
+      ...step,
+      items,
+      done: items.length > 0 ? items.every((item) => item.done) : stageDone && checklist.length === 0,
+    };
+  });
+  const [editingStepId, setEditingStepId] = useState<number | null>(null);
+  const [editText, setEditText] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const editButtonRefs = useRef(new Map<number, HTMLButtonElement>());
+  const restoreEditFocusRef = useRef<number | null>(null);
+  const firstIncomplete = steps.findIndex((step) => !step.done);
+  const [activeIndex, setActiveIndex] = useState(() =>
+    firstIncomplete >= 0 ? firstIncomplete : Math.max(steps.length - 1, 0),
+  );
+  const currentActiveIndex = Math.min(activeIndex, Math.max(steps.length - 1, 0));
+  const completedCount = steps.filter((step) => step.done).length;
+
+  useEffect(() => {
+    if (editingStepId !== null || restoreEditFocusRef.current === null) return;
+    editButtonRefs.current.get(restoreEditFocusRef.current)?.focus();
+    restoreEditFocusRef.current = null;
+  }, [editingStepId]);
+
+  const saveStepEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (editingStepId === null || pending) return;
+    const text = editText.trim();
+    if (!text) {
+      setEditError("Write the step first.");
+      return;
+    }
+    const savedStepId = editingStepId;
+    const saved = await onUpdateWorkflowStep({ id: editingStepId, text });
+    if (saved) {
+      restoreEditFocusRef.current = savedStepId;
+      setEditingStepId(null);
+      setEditText("");
+      setEditError(null);
+    } else setEditError("Could not save the step. Try again.");
+  };
+
+  const toggleStep = async (stepIndex: number) => {
+    const step = steps[stepIndex];
+    if (!step || pending || (step.done && step.items.length === 0)) return;
+    const succeeded = await onToggleWorkflowStep({
+      stageId,
+      text: step.text,
+      ids: step.items.map((item) => item.id),
+      done: !step.done,
+    });
+    if (!succeeded || step.done || currentActiveIndex !== stepIndex) return;
+    const nextIndex = steps.findIndex((candidate, index) => index !== stepIndex && !candidate.done);
+    setActiveIndex(nextIndex >= 0 ? nextIndex : stepIndex);
+  };
+
+  return (
+    <section
+      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)] sm:p-5"
+    >
+      <header>
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--dim)]">
+          What to do
+        </p>
+        <h3 className="mt-1 font-display text-lg font-bold leading-snug tracking-tight text-[var(--text)]">
+          {guide.title}
+        </h3>
+        <div
+          className="mt-4 flex items-start gap-3 rounded-lg border border-[var(--teal)] bg-[var(--teal-bg)] px-3.5 py-3 text-sm leading-relaxed text-[var(--dim)]"
+        >
+          <Info size={19} className="mt-0.5 shrink-0 text-[var(--teal)]" aria-hidden="true" />
+          <p>
+            <InlineWorkflowText
+              text={guide.guardrails[0] || guide.summary || "Use the steps below to complete this stage."}
+            />
+          </p>
+        </div>
+      </header>
+
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--dim)]">
+            Workflow steps
+          </p>
+          <p className="mt-1 text-sm text-[var(--dim)]">
+            {steps.length > 0
+              ? completedCount + " of " + steps.length + " complete"
+              : "Add steps to track this stage"}
+          </p>
+        </div>
+        {steps.length > 0 && (
+          <div
+            className="flex w-full flex-wrap items-center gap-y-2 sm:max-w-[32rem]"
+            role="list"
+            aria-label={`Workflow progress: ${completedCount} of ${steps.length} steps complete`}
+          >
+            {steps.map((step, index) => {
+              const active = index === currentActiveIndex;
+              const status = step.done ? "complete" : active ? "active" : "upcoming";
+              const hasNext = index < steps.length - 1;
+              return (
+                <span
+                  key={`node-${index}`}
+                  className="flex min-w-9 flex-1 items-center"
+                  role="listitem"
+                  aria-current={active ? "step" : undefined}
+                  aria-label={`Step ${index + 1}, ${step.title || step.description}: ${status}`}
+                >
+                  <span
+                    className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${
+                      step.done
+                        ? "border-[var(--teal-solid)] bg-[var(--teal-solid)] text-[#0D1117]"
+                        : active
+                          ? "border-[var(--teal-solid)] bg-[var(--surface-alt)] text-[var(--dim)]"
+                          : "border-[var(--border)] bg-[var(--surface-alt)] text-[var(--dim)]"
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {step.done ? <Check size={15} strokeWidth={3} /> : index + 1}
+                  </span>
+                  {hasNext && (
+                    <span
+                      className={`h-px min-w-2 flex-1 ${step.done ? "bg-[var(--teal-solid)]" : "bg-[var(--border)]"}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="mt-4 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
+        {steps.length === 0 && (
+          <p className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-alt)] p-4 text-sm text-[var(--dim)]">
+            Add your first step to track this stage.
+          </p>
+        )}
+        {steps.map((step, index) => {
+          const active = index === currentActiveIndex;
+          const StepIcon = workflowStepIcon(step.title + " " + step.description);
+          const stepLabel = step.title || step.description || `step ${index + 1}`;
+          const checklistItem = step.items.length === 1 ? step.items[0] : undefined;
+          const isEditing = checklistItem !== undefined && editingStepId === checklistItem.id;
+          return (
+            <article
+              key={step.checklistId ?? `${step.title}-${index}`}
+              className={`flex h-full min-w-0 flex-col rounded-xl border bg-[var(--surface-alt)] text-[var(--text)] transition-[border-color] duration-150 ${
+                active ? "border-[var(--teal-solid)]" : "border-[var(--border)]"
+              }`}
+            >
+              {isEditing ? (
+                <form className="flex flex-1 flex-col gap-3 p-3" onSubmit={(event) => void saveStepEdit(event)}>
+                  <label htmlFor={`workflow-step-edit-${editingStepId}`} className="text-xs font-semibold text-[var(--text)]">
+                    Step text
+                  </label>
+                  <input
+                    id={`workflow-step-edit-${editingStepId}`}
+                    className={inputCls}
+                    maxLength={300}
+                    required
+                    value={editText}
+                    aria-invalid={Boolean(editError)}
+                    aria-describedby={editError ? `workflow-step-edit-error-${editingStepId}` : undefined}
+                    onChange={(event) => {
+                      setEditText(event.target.value);
+                      setEditError(null);
+                    }}
+                    autoFocus
+                  />
+                  <FormError message={editError} id={`workflow-step-edit-error-${editingStepId}`} />
+                  <div className="mt-auto flex justify-end gap-2">
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      disabled={pending}
+                      onClick={() => {
+                        restoreEditFocusRef.current = editingStepId;
+                        setEditingStepId(null);
+                        setEditText("");
+                        setEditError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button type="submit" className={smallGhostBtn} disabled={pending || !editText.trim()}>
+                      Save
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    aria-current={active ? "step" : undefined}
+                    aria-label={`Set step ${index + 1}, ${stepLabel}, as active`}
+                    className="flex min-h-24 flex-1 flex-col rounded-xl p-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]"
+                    onClick={() => setActiveIndex(index)}
+                  >
+                    <span className="flex w-full items-center justify-between gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--dim)]">
+                        Step {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <StepIcon size={16} className="text-[var(--dim)]" aria-hidden="true" />
+                    </span>
+                    {step.title && (
+                      <span className="mt-2 block line-clamp-2 [line-clamp:2] font-display text-sm font-bold leading-snug tracking-tight text-[var(--text)]">
+                        {step.title}
+                      </span>
+                    )}
+                    <span className={`${step.title ? "mt-1.5" : "mt-2"} block line-clamp-2 [line-clamp:2] break-words text-xs leading-4 text-[var(--dim)]`}>
+                      <InlineWorkflowText text={step.description} />
+                    </span>
+                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+                    <div className="flex items-center gap-1.5">
+                      {checklistItem && (
+                        <>
+                          <button
+                            type="button"
+                            ref={(element) => {
+                              if (element) editButtonRefs.current.set(checklistItem.id, element);
+                              else editButtonRefs.current.delete(checklistItem.id);
+                            }}
+                            className={compactIconBtn}
+                            aria-label={`Edit workflow step ${stepLabel}`}
+                            disabled={pending}
+                            onClick={() => {
+                              setEditingStepId(checklistItem.id);
+                              setEditText(checklistItem.text);
+                              setEditError(null);
+                            }}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                          </button>
+                          <ConfirmDeleteIcon
+                            label={`Remove workflow step ${stepLabel}`}
+                            pending={deletingPending}
+                            compact
+                            onConfirm={() => void onDeleteWorkflowStep(checklistItem.id)}
+                          />
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={step.done}
+                      aria-label={step.done ? `Unmark ${stepLabel} complete` : `Complete ${stepLabel}`}
+                      disabled={pending || (step.done && step.items.length === 0)}
+                      className={`inline-flex min-h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] disabled:cursor-not-allowed disabled:opacity-50 ${
+                        step.done
+                          ? "border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]"
+                          : "border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text)] hover:bg-[var(--hover)]"
+                      }`}
+                      onClick={() => void toggleStep(index)}
+                    >
+                      {step.done ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : <span aria-hidden="true" className="h-3.5 w-3.5 rounded border border-current" />}
+                      Complete
+                    </button>
+                  </div>
+                </>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      <AddChecklistRow onAdd={onAddWorkflowStep} pending={pending} />
+
+      {guide.rules.length > 0 && (
+        <section className="mt-7" aria-labelledby="workflow-rules-heading">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--dim)]">How it runs</p>
+          <h4 id="workflow-rules-heading" className="mt-1 text-lg font-bold text-[var(--text)]">
+            Rules of engagement
+          </h4>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {guide.rules.map((rule, index) => {
+              const Icon = workflowStepIcon(rule);
+              return (
+                <details key={"rule-" + index} className="group rounded-xl border border-[var(--border)] bg-[var(--surface-alt)]">
+                  <summary className="flex min-h-28 cursor-pointer list-none flex-col gap-3 rounded-xl p-3.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]">
+                    <span className="flex w-full items-center gap-2.5">
+                      <Icon size={19} className="shrink-0 text-[var(--teal)]" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 text-sm font-bold text-[var(--text)]">
+                        {workflowRuleTitle(rule, index)}
+                      </span>
+                      <ChevronDown size={16} className="shrink-0 text-[var(--dim)]" aria-hidden="true" />
+                    </span>
+                    <span className="text-[13px] leading-relaxed text-[var(--dim)]">
+                      {workflowRuleExcerpt(rule)}
+                    </span>
+                  </summary>
+                  <div className="border-t border-[var(--border)] px-3.5 py-3 text-xs leading-relaxed text-[var(--text)]">
+                    <InlineWorkflowText text={rule} />
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {guide.guardrails.length > 0 && (
+        <details className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface-alt)]">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl px-3.5 py-3 text-sm font-semibold text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]">
+            <Shield size={17} className="text-[var(--dim)]" aria-hidden="true" />
+            <span className="flex-1">Constraints</span>
+            <span className="text-xs font-normal text-[var(--dim)]">{guide.guardrails.length} constraints</span>
+            <ChevronDown size={16} className="text-[var(--dim)]" aria-hidden="true" />
+          </summary>
+          <ul className="space-y-2 border-t border-[var(--border)] px-4 py-3">
+            {guide.guardrails.map((rule, index) => (
+              <li key={`${index}-${rule}`} className="flex gap-2.5 text-[13px] leading-relaxed text-[var(--text)]">
+                <span aria-hidden="true" className="mt-0.5 text-[var(--dim)]">•</span>
+                <span><InlineWorkflowText text={rule} /></span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
 
 /* Risk severity labels: a risk line can carry a level as a marker at
    the start of the line - "[HIGH] ...", "MED: ..." or "LOW - ...".
@@ -602,8 +1108,8 @@ export function ProjectDetail({
   const resourcesAll = projectResources.data?.resources ?? [];
   const [attachStage, setAttachStage] = useState<Stage | null>(null);
   const [previewResource, setPreviewResource] = useState<ProjectResource | null>(null);
-  // Page tabs, after the reference layout: Overview / Stages /
-  // Knowledge / Calls. Everything that used to stack down one long
+  // Page tabs: Overview / Stages / Flows / Knowledge / Calls / Resources.
+  // Everything that used to stack down one long
   // page now lives under its tab; the header above stays put.
   const [tab, setTab] = useState<DetailTab>(detailTab);
   const changeTab = (next: DetailTab) => {
@@ -734,11 +1240,49 @@ export function ProjectDetail({
     onSuccess: invalidate,
     onError: (e) => setActionError(errMsg(e)),
   });
+  const materializeWorkflowSteps = useMutation({
+    mutationFn: async ({
+      stageId,
+      texts,
+      completeText,
+    }: {
+      stageId: number;
+      texts: string[];
+      completeText?: string;
+    }) => {
+      let completedId: number | undefined;
+      const normalizedCompleteText = completeText?.slice(0, 300).trim().replace(/\s+/g, " ").toLowerCase();
+      for (const text of texts) {
+        const created = await api.createChecklistItem({ stageId, text: text.slice(0, 300) });
+        if (normalizedCompleteText === text.trim().replace(/\s+/g, " ").toLowerCase()) {
+          completedId = created.id;
+        }
+      }
+      if (normalizedCompleteText && completedId !== undefined) {
+        await api.updateChecklistItem({ id: completedId, done: true });
+      }
+    },
+    onSuccess: invalidate,
+    onError: (e) => {
+      invalidate();
+      setActionError(errMsg(e));
+    },
+  });
   const updateChecklist = useMutation({
     mutationFn: (args: Parameters<typeof api.updateChecklistItem>[0]) =>
       api.updateChecklistItem(args),
     onSuccess: invalidate,
     onError: (e) => setActionError(errMsg(e)),
+  });
+  const updateChecklistGroup = useMutation({
+    mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) => {
+      for (const id of ids) await api.updateChecklistItem({ id, done });
+    },
+    onSuccess: invalidate,
+    onError: (e) => {
+      invalidate();
+      setActionError(errMsg(e));
+    },
   });
   const deleteChecklist = useMutation({
     mutationFn: (id: number) => api.deleteChecklistItem({ id }),
@@ -852,16 +1396,9 @@ export function ProjectDetail({
     pendingKbRef.current = kbId;
   };
 
-  // Workflows live inside their stage now. A flow with no stage
-  // assigned yet (anything filed before stages owned flows) renders
-  // inside the current stage - the first stage when none is current -
-  // so no workflow ever disappears from the page.
-  const unassignedFlowHostId =
-    stages.find((s) => s.isCurrent)?.id ?? stages[0]?.id ?? null;
-  const flowsForStage = (stage: Stage) =>
-    flows.filter(
-      (f) => f.stageId === stage.id || (f.stageId == null && stage.id === unassignedFlowHostId),
-    );
+  // Stage workflows stay in context; project-wide flows have their own
+  // tab so they are not tucked into whichever stage happens to be current.
+  const flowsForStage = (stage: Stage) => flows.filter((flow) => flow.stageId === stage.id);
 
   const copyText = async (text: string): Promise<boolean> => {
     try {
@@ -1073,15 +1610,14 @@ export function ProjectDetail({
         </p>
       )}
 
-      {/* Page tabs, after the reference layout: Overview / Stages /
-          Knowledge / Calls. The header above stays put; everything
+      {/* Project sections. The header above stays put; everything
           that used to stack down one long page lives under its tab.
           Gold marks the active tab only - a small accent on the
           neutral base, never a status colour. The Knowledge tab
           renders this project's linked entries in full, in the same
           card design as the Knowledge section. */}
       <div
-        className="mt-5 flex border-b border-[var(--border)]"
+        className="mt-5 grid grid-cols-3 border-b border-[var(--border)] sm:flex"
         role="tablist"
         aria-label="Project sections"
       >
@@ -1091,6 +1627,10 @@ export function ProjectDetail({
             {
               key: "stages",
               label: stages.length ? `Stages (${stages.length})` : "Stages",
+            },
+            {
+              key: "flows",
+              label: flows.length ? `Flows (${flows.length})` : "Flows",
             },
             {
               key: "knowledge",
@@ -1115,7 +1655,7 @@ export function ProjectDetail({
             role="tab"
             aria-selected={tab === t.key}
             tabIndex={tab === t.key ? 0 : -1}
-            className={`hq-compact relative flex-1 px-1 py-2 text-center font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:px-3.5 sm:text-left sm:text-sm ${
+            className={`hq-compact relative min-w-0 px-1 py-2 text-center font-display text-[13px] font-bold tracking-tight whitespace-nowrap sm:flex-1 sm:px-3.5 sm:text-left sm:text-sm ${
               tab === t.key ? "text-[var(--text)]" : "text-[var(--dim)]"
             }`}
             onClick={() => changeTab(t.key)}
@@ -1903,6 +2443,7 @@ export function ProjectDetail({
                   : stage.status === "done"
                     ? 100
                     : null;
+              const workflowGuide = parseProjectWorkflow(stage);
               const deliverable =
                 stage.outcome.trim().split("\n")[0] ||
                 stage.whatToDo.trim().split("\n")[0] ||
@@ -2013,8 +2554,84 @@ export function ProjectDetail({
                   </button>
                   {isOpen && (
                     <div className="stage-body-in px-4 pb-5 pt-4 sm:px-5">
+              <ProjectWorkflowDashboard
+                key={stage.id}
+                guide={workflowGuide}
+                stageId={stage.id}
+                stageDone={stage.status === "done"}
+                checklist={stage.checklist}
+                pending={addChecklist.isPending || materializeWorkflowSteps.isPending || updateChecklist.isPending || updateChecklistGroup.isPending}
+                deletingPending={deleteChecklist.isPending}
+                onToggleWorkflowStep={async (args) => {
+                  try {
+                    if (args.ids.length > 0) {
+                      await updateChecklistGroup.mutateAsync({ ids: args.ids, done: args.done });
+                    } else if (args.done) {
+                      const guidanceTexts = stage.checklist.length === 0 && stage.whatToDo.trim()
+                        ? [...new Set(workflowGuide.steps.map((step) => step.text.trim().slice(0, 300)).filter(Boolean))]
+                        : [];
+                      if (guidanceTexts.length > 1) {
+                        await materializeWorkflowSteps.mutateAsync({
+                          stageId: args.stageId,
+                          texts: guidanceTexts,
+                          completeText: args.text,
+                        });
+                      } else {
+                        const created = await addChecklist.mutateAsync({
+                          stageId: args.stageId,
+                          text: args.text.slice(0, 300),
+                        });
+                        await updateChecklist.mutateAsync({ id: created.id, done: true });
+                      }
+                    } else {
+                      return false;
+                    }
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }}
+                onAddWorkflowStep={async (text) => {
+                  try {
+                    const guidanceTexts = stage.checklist.length === 0 && stage.whatToDo.trim()
+                      ? [...new Set(workflowGuide.steps.map((step) => step.text.trim().slice(0, 300)).filter(Boolean))]
+                      : [];
+                    const normalizedText = text.trim().replace(/\s+/g, " ").toLowerCase();
+                    if (guidanceTexts.length > 0) {
+                      const alreadyIncluded = guidanceTexts.some(
+                        (stepText) => stepText.replace(/\s+/g, " ").toLowerCase() === normalizedText,
+                      );
+                      await materializeWorkflowSteps.mutateAsync({
+                        stageId: stage.id,
+                        texts: alreadyIncluded ? guidanceTexts : [...guidanceTexts, text],
+                      });
+                    } else {
+                      await addChecklist.mutateAsync({ stageId: stage.id, text });
+                    }
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }}
+                onUpdateWorkflowStep={async (args) => {
+                  try {
+                    await updateChecklist.mutateAsync(args);
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }}
+                onDeleteWorkflowStep={async (id) => {
+                  try {
+                    await deleteChecklist.mutateAsync(id);
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }}
+              />
               {stage.targetDate && (
-                <p className="flex flex-wrap gap-1.5">
+                <p className="mt-4 flex flex-wrap gap-1.5">
                   <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${isOverdue(stage.targetDate) && stage.status !== "done" ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]" : "border-[var(--border)] text-[var(--dim)]"}`}>{isOverdue(stage.targetDate) && stage.status !== "done" && <TriangleAlert size={12} aria-hidden="true" />}Target date · {formatDateLabel(stage.targetDate)}</span>
                 </p>
               )}
@@ -2024,29 +2641,29 @@ export function ProjectDetail({
                   <div className="mt-1"><StructuredText text={stage.outcome} /></div>
                 </div>
               )}
-              {stage.whatToDo && (
-                <div className="mt-5">
-                  <p className="font-display text-sm font-bold text-[var(--text)]">
-                    What to do
-                  </p>
-                  <div className="mt-1.5"><StructuredText text={stage.whatToDo} /></div>
-                </div>
-              )}
-              {stage.how && (
-                <div className="mt-5">
-                  <p className="font-display text-sm font-bold text-[var(--text)]">
-                    How
-                  </p>
-                  <div className="mt-1.5"><StructuredText text={stage.how} /></div>
-                </div>
-              )}
-              {stage.whatNotToDo && (
-                <div className="mt-5 rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-3">
-                  <p className="font-display text-sm font-bold text-[var(--danger)]">
-                    What NOT to do
-                  </p>
-                  <div className="mt-1"><StructuredText text={stage.whatNotToDo} /></div>
-                </div>
+              {(stage.how || stage.whatNotToDo) && (
+                <details className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                  <summary className="cursor-pointer px-3.5 py-3 text-sm font-semibold text-[var(--text)]">
+                    Full stage guidance
+                    <span className="ml-2 text-xs font-normal text-[var(--dim)]">
+                      How · What not to do
+                    </span>
+                  </summary>
+                  <div className="space-y-5 border-t border-[var(--border)] px-3.5 pb-4 pt-3">
+                    {stage.how && (
+                      <div>
+                        <p className="font-display text-sm font-bold text-[var(--text)]">How</p>
+                        <div className="mt-1.5"><StructuredText text={stage.how} /></div>
+                      </div>
+                    )}
+                    {stage.whatNotToDo && (
+                      <div className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-3.5 py-3">
+                        <p className="font-display text-sm font-bold text-[var(--danger)]">What NOT to do</p>
+                        <div className="mt-1"><StructuredText text={stage.whatNotToDo} /></div>
+                      </div>
+                    )}
+                  </div>
+                </details>
               )}
               <ReadForThisStage stage={stage} linkedKb={linkedKb} onOpen={openStageKb} />
               <ResourcesForThisStage stage={stage} resources={resourcesAll} onAttach={() => setAttachStage(stage)} onPreview={setPreviewResource} />
@@ -2123,51 +2740,6 @@ export function ProjectDetail({
                 + Add equipment
               </button>
 
-              {/* Checklist */}
-              {stage.checklist.length > 0 && (
-                <div className="mt-6">
-                  <p className="font-display text-sm font-bold text-[var(--text)]">
-                    Progress steps · {stage.checklist.filter((c) => c.done).length}/
-                    {stage.checklist.length} done · {stepsPct}%
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {stage.checklist.map((c) => (
-                      <li
-                        key={c.id}
-                        className="flex items-center gap-2 rounded px-1"
-                      >
-                        <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2">
-                          <input
-                            type="checkbox"
-                            aria-label={c.text}
-                            className="h-6 w-6 shrink-0 accent-[var(--text)]"
-                            checked={c.done}
-                            onChange={(e) =>
-                              updateChecklist.mutate({ id: c.id, done: e.target.checked })
-                            }
-                          />
-                          <span
-                            className={`text-sm ${
-                              c.done ? "text-[var(--dim)] line-through" : "text-[var(--text)]"
-                            }`}
-                          >
-                            {c.text}
-                          </span>
-                        </label>
-                        <ConfirmDeleteIcon
-                          label={`Remove checklist item ${c.text}`}
-                          pending={deleteChecklist.isPending}
-                          onConfirm={() => deleteChecklist.mutate(c.id)}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <AddChecklistRow
-                onAdd={(text) => addChecklist.mutate({ stageId: stage.id, text })}
-              />
-
               {/* Workflows live inside their stage: the flow's steps,
                   progress and loop count render here, in the stage's
                   own working detail. */}
@@ -2215,6 +2787,15 @@ export function ProjectDetail({
       )}
 
         </div>
+      )}
+
+      {tab === "flows" && (
+        <ProjectFlows
+          projectId={projectId}
+          flows={flows}
+          stages={stages}
+          onError={setActionError}
+        />
       )}
 
       {tab === "calls" && (
@@ -2973,37 +3554,50 @@ function EquipmentTable({
   );
 }
 
-function AddChecklistRow({ onAdd }: { onAdd: (text: string) => void }) {
+function AddChecklistRow({
+  onAdd,
+  pending,
+}: {
+  onAdd: (text: string) => Promise<boolean>;
+  pending: boolean;
+}) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
     <form
       className="mt-2"
-      onSubmit={(ev) => {
+      onSubmit={async (ev) => {
         ev.preventDefault();
         if (!text.trim()) {
           setError("Write the step first.");
           return;
         }
         setError(null);
-        onAdd(text.trim());
-        setText("");
+        if (await onAdd(text.trim())) setText("");
+        else setError("Could not add the step. Try again.");
       }}
     >
       <div className="flex gap-2">
         <input
           className={inputCls}
           {...FIELDS.createChecklistItem.text}
-          aria-label="New checklist item"
-          placeholder="+ Add a progress step"
+          aria-label="New workflow step"
+          placeholder="Add a workflow step"
+          maxLength={300}
+          disabled={pending}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "workflow-add-step-error" : undefined}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
         />
-        <button type="submit" className={smallGhostBtn}>
+        <button type="submit" className={smallGhostBtn} disabled={pending || !text.trim()}>
           Add
         </button>
       </div>
-      <FormError message={error} />
+      <FormError message={error} id="workflow-add-step-error" />
     </form>
   );
 }

@@ -13,7 +13,7 @@ import { ProjectDetail } from "./ProjectDetail";
 import { readRoute, writeRoute, type RouteState, type Section } from "./navigation";
 import { ProjectForm } from "./forms";
 import { APP_VERSION } from "./version";
-import { DEV_STAGE_META, OP_STATUS_META, PriorityBadge, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, safeExternalUrl, smallGhostBtn, type TableSort } from "./ui";
+import { DEV_STAGE_META, OP_STATUS_META, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, safeExternalUrl, smallGhostBtn, type TableSort } from "./ui";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -262,6 +262,18 @@ export function App() {
                     One list to follow along: what each project needs next, what&apos;s blocked,
                     and what&apos;s past its target date. Tap a row to open the project.
                   </p>
+                  <div
+                    role="group"
+                    aria-label="Priority color guide"
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-[var(--dim)]">
+                      Priority colors
+                    </span>
+                    <ActionPriorityBadge priority="high" />
+                    <ActionPriorityBadge priority="medium" />
+                    <ActionPriorityBadge priority="low" />
+                  </div>
                   {blocked.length > 0 && (
                     <div>
                       <h2 className="mb-2 flex items-center gap-1.5 font-display text-sm font-bold uppercase tracking-wide text-[var(--text)]">
@@ -309,7 +321,7 @@ export function App() {
                           <button key={p.id} type="button" className={row} onClick={() => openProject(p.id)}>
                             <span className="flex items-start justify-between gap-2">
                               <span className="font-semibold text-[var(--text)]">{p.name}</span>
-                              <PriorityBadge priority={p.priority} />
+                              <ActionPriorityBadge priority={p.priority} />
                             </span>
                             <span className="mt-0.5 block text-sm font-medium text-[var(--text)]">{p.nextAction}</span>
                             <span className="mt-0.5 block text-xs text-[var(--dim)]">
@@ -1100,6 +1112,34 @@ function CardPriorityPill({ priority, small = false }: { priority: string; small
     <span className={`inline-flex items-center gap-1 rounded-full font-bold ${s.cls} ${small ? "px-2.5 py-0.5 text-[11px]" : "px-3.5 py-1.5 text-[13px]"}`}>
       {priority === "critical" && <Flame size={small ? 10 : 12} strokeWidth={2.5} aria-hidden="true" />}
       {s.text}
+    </span>
+  );
+}
+
+function ActionPriorityBadge({ priority }: { priority: string }) {
+  const map: Record<string, { label: string; cls: string }> = {
+    low: {
+      label: "Low priority",
+      cls: "border-[var(--buy-border)] bg-[var(--buy-bg)] text-[var(--buy)]",
+    },
+    medium: {
+      label: "Medium priority",
+      cls: "border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]",
+    },
+    high: {
+      label: "High priority",
+      cls: "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]",
+    },
+    critical: {
+      label: "Critical",
+      cls: "border-[var(--danger-solid)] bg-[var(--danger-solid)] text-[var(--danger-solid-ink)]",
+    },
+  };
+  const badge = map[priority] ?? map.medium!;
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold ${badge.cls}`}>
+      {priority === "critical" && <Flame size={12} strokeWidth={2.5} aria-hidden="true" />}
+      {badge.label}
     </span>
   );
 }
