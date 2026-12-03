@@ -1156,10 +1156,15 @@ export function ProjectDetail({
     const id = pendingScrollRef.current;
     if (id == null) return;
     pendingScrollRef.current = null;
-    const el = document.getElementById(`stage-stack-${id}`);
-    if (!el) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    // One frame for the expand/collapse above to settle, so the scroll
+    // targets the stage's final position, not its mid-change one.
+    const frame = requestAnimationFrame(() => {
+      const el = document.getElementById(`stage-stack-${id}`);
+      if (!el) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   // Set when a knowledge entry is opened from a stage's "Read for this
@@ -2453,7 +2458,7 @@ export function ProjectDetail({
                   key={stage.id}
                   id={`stage-stack-${stage.id}`}
                   aria-label={`Stage ${index + 1} detail: ${stage.title}`}
-                  className={`scroll-mt-4 overflow-hidden rounded-2xl border bg-[var(--surface)] ${
+                  className={`scroll-mt-24 overflow-hidden rounded-2xl border bg-[var(--surface)] ${
                     stage.isCurrent
                       ? "border-[var(--success-border)] shadow-[0_0_0_1px_var(--success-border)]"
                       : "border-[var(--border)]"
@@ -2470,7 +2475,7 @@ export function ProjectDetail({
                       if (isOpen) {
                         setOpenStageId(null);
                       } else {
-                        openStage(stage.id, false);
+                        openStage(stage.id, true);
                       }
                     }}
                   >
