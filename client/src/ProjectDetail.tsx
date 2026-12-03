@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Shield, TriangleAlert, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, TriangleAlert, Users } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -298,6 +298,9 @@ function ProjectWorkflowDashboard({
   const [editError, setEditError] = useState<string | null>(null);
   const editButtonRefs = useRef(new Map<number, HTMLButtonElement>());
   const restoreEditFocusRef = useRef<number | null>(null);
+  const topNoticeText =
+    guide.guardrails[0] || guide.summary || "Use the steps below to complete this stage.";
+  const topNoticeIsConstraint = guide.guardrails.length > 0;
   const firstIncomplete = steps.findIndex((step) => !step.done);
   const [activeIndex, setActiveIndex] = useState(() =>
     firstIncomplete >= 0 ? firstIncomplete : Math.max(steps.length - 1, 0),
@@ -355,13 +358,19 @@ function ProjectWorkflowDashboard({
           {guide.title}
         </h3>
         <div
-          className="mt-4 flex items-start gap-3 rounded-lg border border-[var(--teal)] bg-[var(--teal-bg)] px-3.5 py-3 text-sm leading-relaxed text-[var(--dim)]"
+          className={`mt-4 flex items-start gap-3 rounded-lg border px-3.5 py-3 text-sm leading-relaxed text-[var(--dim)] ${
+            topNoticeIsConstraint
+              ? "border-[var(--danger-border)] bg-[var(--danger-bg)]"
+              : "border-[var(--teal)] bg-[var(--teal-bg)]"
+          }`}
         >
-          <Info size={19} className="mt-0.5 shrink-0 text-[var(--teal)]" aria-hidden="true" />
+          {topNoticeIsConstraint ? (
+            <TriangleAlert size={19} className="mt-0.5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
+          ) : (
+            <Info size={19} className="mt-0.5 shrink-0 text-[var(--teal)]" aria-hidden="true" />
+          )}
           <p>
-            <InlineWorkflowText
-              text={guide.guardrails[0] || guide.summary || "Use the steps below to complete this stage."}
-            />
+            <InlineWorkflowText text={topNoticeText} />
           </p>
         </div>
       </header>
@@ -605,17 +614,17 @@ function ProjectWorkflowDashboard({
       )}
 
       {guide.guardrails.length > 0 && (
-        <details className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface-alt)]">
-          <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl px-3.5 py-3 text-sm font-semibold text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]">
-            <Shield size={17} className="text-[var(--dim)]" aria-hidden="true" />
+        <details className="mt-5 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-bg)]">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl px-3.5 py-3 text-sm font-semibold text-[var(--danger)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]">
+            <TriangleAlert size={17} className="shrink-0 text-[var(--danger)]" aria-hidden="true" />
             <span className="flex-1">Constraints</span>
             <span className="text-xs font-normal text-[var(--dim)]">{guide.guardrails.length} constraints</span>
-            <ChevronDown size={16} className="text-[var(--dim)]" aria-hidden="true" />
+            <ChevronDown size={16} className="text-[var(--danger)]" aria-hidden="true" />
           </summary>
-          <ul className="space-y-2 border-t border-[var(--border)] px-4 py-3">
+          <ul className="space-y-2 border-t border-[var(--danger-border)] px-4 py-3">
             {guide.guardrails.map((rule, index) => (
               <li key={`${index}-${rule}`} className="flex gap-2.5 text-[13px] leading-relaxed text-[var(--text)]">
-                <span aria-hidden="true" className="mt-0.5 text-[var(--dim)]">•</span>
+                <TriangleAlert size={13} className="mt-1 shrink-0 text-[var(--danger)]" aria-hidden="true" />
                 <span><InlineWorkflowText text={rule} /></span>
               </li>
             ))}
