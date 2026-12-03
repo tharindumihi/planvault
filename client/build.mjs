@@ -26,9 +26,6 @@ await buildClient();
 // server serves it straight from client/dist), point the link at it, and
 // drop the hashed copy.
 await copyFile("./client/favicon.svg", "./client/dist/favicon.svg");
-// Knowledge base ghost book image (client/kb-book.svg), served at
-// /kb-book.svg the same way and shown in the Knowledge base header.
-await copyFile("./client/kb-book.svg", "./client/dist/kb-book.svg");
 const distHtmlPath = "./client/dist/index.html";
 const distHtml = await readFile(distHtmlPath, "utf8");
 const bundledIcon = distHtml.match(/href="(\.\/assets\/favicon-[^"]+\.svg)"/);
