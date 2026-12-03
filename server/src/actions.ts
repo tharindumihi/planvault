@@ -1261,21 +1261,39 @@ export const Actions = {
   }),
 
   createChecklistItem: defineAction({
-    description: "Adds a progress checklist item to a stage.",
+    description:
+      "Adds a progress checklist item to a stage. Without insertAt the item is appended as the last step; insertAt is a 1-based position - the item lands there and every step at or after it shifts down one.",
     request: z.object({
       stageId: z.number().int().positive(),
       text: z.string().trim().min(1).max(300),
+      insertAt: z.number().int().positive().optional(),
     }),
     response: idResponse,
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const existing = await db
-        .select({ id: schema.checklistItems.id })
+        .select({ id: schema.checklistItems.id, position: schema.checklistItems.position })
         .from(schema.checklistItems)
-        .where(eq(schema.checklistItems.stageId, args.stageId));
+        .where(eq(schema.checklistItems.stageId, args.stageId))
+        .orderBy(asc(schema.checklistItems.position), asc(schema.checklistItems.id));
+      const target =
+        args.insertAt === undefined
+          ? existing.length
+          : Math.min(Math.max(args.insertAt - 1, 0), existing.length);
+      if (target < existing.length) {
+        const shifts: BatchItem<"sqlite">[] = existing
+          .filter((item) => item.position >= target)
+          .map((item) =>
+            db
+              .update(schema.checklistItems)
+              .set({ position: item.position + 1 })
+              .where(eq(schema.checklistItems.id, item.id)),
+          );
+        if (shifts.length > 0) await db.batch(shifts as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+      }
       const result = await db
         .insert(schema.checklistItems)
-        .values({ stageId: args.stageId, text: args.text, position: existing.length })
+        .values({ stageId: args.stageId, text: args.text, position: target })
         .returning({ id: schema.checklistItems.id });
       const inserted = result[0];
       if (!inserted) throw new Error("Could not add the checklist item.");

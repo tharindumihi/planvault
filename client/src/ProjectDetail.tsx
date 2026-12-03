@@ -280,7 +280,7 @@ function ProjectWorkflowDashboard({
   pending: boolean;
   deletingPending: boolean;
   onToggleWorkflowStep: (args: { stageId: number; text: string; ids: number[]; done: boolean }) => Promise<boolean>;
-  onAddWorkflowStep: (text: string) => Promise<boolean>;
+  onAddWorkflowStep: (args: { text: string; insertAt?: number }) => Promise<boolean>;
   onUpdateWorkflowStep: (args: { id: number; text: string }) => Promise<boolean>;
   onDeleteWorkflowStep: (id: number) => Promise<boolean>;
 }) {
@@ -292,6 +292,7 @@ function ProjectWorkflowDashboard({
       done: items.length > 0 ? items.every((item) => item.done) : stageDone && checklist.length === 0,
     };
   });
+  const [addStepOpen, setAddStepOpen] = useState(false);
   const [editingStepId, setEditingStepId] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -375,6 +376,13 @@ function ProjectWorkflowDashboard({
               ? completedCount + " of " + steps.length + " complete"
               : "Add steps to track this stage"}
           </p>
+          <button
+            type="button"
+            className={`${smallGhostBtn} mt-2`}
+            onClick={() => setAddStepOpen(true)}
+          >
+            + Add step
+          </button>
         </div>
         {steps.length > 0 && (
           <div
@@ -554,7 +562,14 @@ function ProjectWorkflowDashboard({
         })}
       </div>
 
-      <AddChecklistRow onAdd={onAddWorkflowStep} pending={pending} />
+      {addStepOpen && (
+        <AddWorkflowStepForm
+          stepCount={steps.length}
+          pending={pending}
+          onAdd={onAddWorkflowStep}
+          onClose={() => setAddStepOpen(false)}
+        />
+      )}
 
       {guide.rules.length > 0 && (
         <section className="mt-7" aria-labelledby="workflow-rules-heading">
@@ -1241,7 +1256,8 @@ export function ProjectDetail({
     onError: (e) => setActionError(errMsg(e)),
   });
   const addChecklist = useMutation({
-    mutationFn: (args: { stageId: number; text: string }) => api.createChecklistItem(args),
+    mutationFn: (args: { stageId: number; text: string; insertAt?: number }) =>
+      api.createChecklistItem(args),
     onSuccess: invalidate,
     onError: (e) => setActionError(errMsg(e)),
   });
@@ -2596,7 +2612,7 @@ export function ProjectDetail({
                     return false;
                   }
                 }}
-                onAddWorkflowStep={async (text) => {
+                onAddWorkflowStep={async ({ text, insertAt }) => {
                   try {
                     const guidanceTexts = stage.checklist.length === 0 && stage.whatToDo.trim()
                       ? [...new Set(workflowGuide.steps.map((step) => step.text.trim().slice(0, 300)).filter(Boolean))]
@@ -2608,10 +2624,13 @@ export function ProjectDetail({
                       );
                       await materializeWorkflowSteps.mutateAsync({
                         stageId: stage.id,
-                        texts: alreadyIncluded ? guidanceTexts : [...guidanceTexts, text],
+                        texts: guidanceTexts,
                       });
+                      if (!alreadyIncluded) {
+                        await addChecklist.mutateAsync({ stageId: stage.id, text, insertAt });
+                      }
                     } else {
-                      await addChecklist.mutateAsync({ stageId: stage.id, text });
+                      await addChecklist.mutateAsync({ stageId: stage.id, text, insertAt });
                     }
                     return true;
                   } catch {
@@ -3559,50 +3578,110 @@ function EquipmentTable({
   );
 }
 
-function AddChecklistRow({
-  onAdd,
+function AddWorkflowStepForm({
+  stepCount,
   pending,
+  onAdd,
+  onClose,
 }: {
-  onAdd: (text: string) => Promise<boolean>;
+  stepCount: number;
   pending: boolean;
+  onAdd: (args: { text: string; insertAt?: number }) => Promise<boolean>;
+  onClose: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [step, setStep] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    const cleanTitle = title.trim().replace(/\s+/g, " ");
+    if (!cleanTitle) {
+      setError("Give the step a title first.");
+      return;
+    }
+    let insertAt: number | undefined;
+    const stepText = step.trim();
+    if (stepText) {
+      const parsed = Number(stepText);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        setError("Step must be a whole number, 1 or more - or leave it empty for the last step.");
+        return;
+      }
+      insertAt = parsed;
+    }
+    const cleanDescription = description.trim().replace(/\s+/g, " ");
+    const text = cleanDescription ? `${cleanTitle} - ${cleanDescription}` : cleanTitle;
+    setError(null);
+    if (await onAdd({ text, insertAt })) onClose();
+    else setError("Could not add the step. Try again.");
+  };
+
   return (
-    <form
-      className="mt-2"
-      onSubmit={async (ev) => {
-        ev.preventDefault();
-        if (!text.trim()) {
-          setError("Write the step first.");
-          return;
-        }
-        setError(null);
-        if (await onAdd(text.trim())) setText("");
-        else setError("Could not add the step. Try again.");
-      }}
-    >
-      <div className="flex gap-2">
-        <input
-          className={inputCls}
-          {...FIELDS.createChecklistItem.text}
-          aria-label="New workflow step"
-          placeholder="Add a workflow step"
-          maxLength={300}
-          disabled={pending}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? "workflow-add-step-error" : undefined}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setError(null);
-          }}
-        />
-        <button type="submit" className={smallGhostBtn} disabled={pending || !text.trim()}>
-          Add
+    <Sheet title="Add workflow step" onClose={onClose}>
+      <form onSubmit={(ev) => void submit(ev)} className="space-y-3">
+        <div>
+          <label className={labelCls} htmlFor="workflow-step-title">
+            Title
+          </label>
+          <input
+            id="workflow-step-title"
+            className={inputCls}
+            placeholder="e.g. Mix the ingredients"
+            maxLength={58}
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              setError(null);
+            }}
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="workflow-step-description">
+            Description
+          </label>
+          <textarea
+            id="workflow-step-description"
+            className={inputCls}
+            placeholder="What to do in this step (optional)"
+            rows={3}
+            maxLength={239}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="workflow-step-position">
+            Step
+          </label>
+          <input
+            id="workflow-step-position"
+            className={inputCls}
+            type="number"
+            min={1}
+            max={stepCount + 1}
+            step={1}
+            inputMode="numeric"
+            placeholder="Last step"
+            value={step}
+            onChange={(e) => {
+              setStep(e.target.value);
+              setError(null);
+            }}
+            aria-describedby="workflow-step-position-hint"
+          />
+          <p id="workflow-step-position-hint" className="mt-1 text-xs text-[var(--dim)]">
+            Leave empty to add it as the last step. A number places it there - the steps after it
+            move down one.{" "}
+            {stepCount > 0 ? `This stage has ${stepCount} step${stepCount === 1 ? "" : "s"}.` : ""}
+          </p>
+        </div>
+        <FormError message={error} />
+        <button type="submit" className={primaryBtn} disabled={pending || !title.trim()}>
+          Add step
         </button>
-      </div>
-      <FormError message={error} id="workflow-add-step-error" />
-    </form>
+      </form>
+    </Sheet>
   );
 }
