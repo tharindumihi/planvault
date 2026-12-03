@@ -2493,7 +2493,7 @@ export function ProjectDetail({
                         Stage {index + 1} of {stages.length}
                         {isOpen ? " - working detail" : ""}
                       </span>
-                      <span className="block font-display text-lg font-bold leading-snug tracking-tight text-[var(--text)]">
+                      <span className="block font-display text-sm font-bold leading-snug tracking-tight text-[var(--text)]">
                         {stage.title}
                       </span>
                       {!isOpen && deliverable && (
