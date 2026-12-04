@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, Target, TriangleAlert, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, Target, TriangleAlert, Users, Wrench } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -2316,24 +2316,36 @@ export function ProjectDetail({
               </div>
             )}
             {lockedRows.length > 0 && (
-              <>
-                <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-[var(--card-dim)]">
-                  Locked decisions
-                </p>
-                <div className="divide-y divide-[var(--card-border)]">
-                  {lockedRows.map((r) => renderRow("locked", r))}
+              <div
+                className="relative mt-4 overflow-hidden rounded-md"
+                style={{ backgroundColor: "color-mix(in srgb, #006fee 10%, var(--card-bg))" }}
+              >
+                <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: "#006fee" }} />
+                <div className="px-4 py-3">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--buy)]">
+                    <Lock size={12} strokeWidth={2.5} aria-hidden="true" /> Locked decisions
+                  </p>
+                  <div className="divide-y divide-[var(--card-border)]">
+                    {lockedRows.map((r) => renderRow("locked", r))}
+                  </div>
                 </div>
-              </>
+              </div>
             )}
             {restQuirks.length > 0 && (
-              <>
-                <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-[var(--card-dim)]">
-                  Quirk log
-                </p>
-                <div className="divide-y divide-[var(--card-border)]">
-                  {restQuirks.map((r) => renderRow("quirk", r))}
+              <div
+                className="relative mt-4 overflow-hidden rounded-md"
+                style={{ backgroundColor: "color-mix(in srgb, #ff9f43 10%, var(--card-bg))" }}
+              >
+                <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: "#ff9f43" }} />
+                <div className="px-4 py-3">
+                  <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--note-amber)]">
+                    <Wrench size={12} strokeWidth={2.5} aria-hidden="true" /> Quirk log
+                  </p>
+                  <div className="divide-y divide-[var(--card-border)]">
+                    {restQuirks.map((r) => renderRow("quirk", r))}
+                  </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
         );
