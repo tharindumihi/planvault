@@ -1161,6 +1161,10 @@ export function ProjectDetail({
   const [riskDraft, setRiskDraft] = useState("");
   const [editingRisk, setEditingRisk] = useState<number | null>(null);
   const [riskEditText, setRiskEditText] = useState("");
+  // Locked Decisions & Quirk Log panel: the Edit sheet's drafts.
+  const [govEditing, setGovEditing] = useState(false);
+  const [govLocked, setGovLocked] = useState("");
+  const [govQuirks, setGovQuirks] = useState("");
   const [copyError, setCopyError] = useState<string | null>(null);
   // Pipeline layout state: which stage the grid + inspector are showing
   // (null = follow the current stage), the two-tap arm on Reset
@@ -2073,6 +2077,59 @@ export function ProjectDetail({
           callouts; locked decisions and the remaining quirks follow
           as hairline-separated rows with bold "Label:" lead-ins.
           The Copy button copies just this panel as plain text. */}
+      {govEditing && (
+        <Sheet title="Edit Locked Decisions & Quirk Log" onClose={() => setGovEditing(false)}>
+          <div className="grid gap-4">
+            <div>
+              <label className={labelCls} htmlFor="gov-locked">Locked decisions</label>
+              <p className="mb-1 text-xs text-[var(--dim)]">One per line. Start a line with a short label and a colon (e.g. &quot;Stack: ...&quot;) to bold the label.</p>
+              <textarea
+                id="gov-locked"
+                className={inputCls}
+                rows={5}
+                maxLength={3000}
+                value={govLocked}
+                onChange={(e) => setGovLocked(e.target.value)}
+                placeholder="Settled calls that must not be re-opened, one per line"
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="gov-quirks">Quirk log</label>
+              <p className="mb-1 text-xs text-[var(--dim)]">One per line. Start a line with CRITICAL to surface it as a red warning at the top of the panel.</p>
+              <textarea
+                id="gov-quirks"
+                className={inputCls}
+                rows={5}
+                maxLength={3000}
+                value={govQuirks}
+                onChange={(e) => setGovQuirks(e.target.value)}
+                placeholder="Workarounds and gotchas, one per line"
+              />
+            </div>
+            {updateProject.isError && (
+              <p className="text-sm text-[var(--danger)]">Could not save. Try again.</p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className={primaryBtn}
+                disabled={updateProject.isPending}
+                onClick={() =>
+                  updateProject.mutate(
+                    { id: projectId, lockedDecisions: govLocked, quirks: govQuirks },
+                    { onSuccess: () => setGovEditing(false) },
+                  )
+                }
+              >
+                Save
+              </button>
+              <button type="button" className={ghostBtn} onClick={() => setGovEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
       {(project.lockedDecisions.trim() || project.quirks.trim()) && (() => {
         const locked = governanceLines(project.lockedDecisions);
         const quirkLines = governanceLines(project.quirks);
@@ -2098,7 +2155,21 @@ export function ProjectDetail({
               <p className="flex items-center gap-2 pt-1 text-xs font-bold uppercase tracking-wide text-[var(--gold-solid)]">
                 <Lock size={16} strokeWidth={2.5} aria-hidden="true" /> Locked Decisions &amp; Quirk Log
               </p>
-              <button
+              <span className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  className="hq-compact inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)]"
+                  onClick={() => {
+                    setGovLocked(project.lockedDecisions);
+                    setGovQuirks(project.quirks);
+                    setGovEditing(true);
+                  }}
+                  aria-label="Edit locked decisions and quirk log"
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  Edit
+                </button>
+                <button
                 type="button"
                 className="hq-compact inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)]"
                 onClick={() => void copyGovernance()}
@@ -2106,7 +2177,8 @@ export function ProjectDetail({
               >
                 {govCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                 {govCopied ? "Copied" : "Copy"}
-              </button>
+                </button>
+              </span>
             </div>
             {critical.length > 0 && (
               <div className="mt-3 space-y-2">
@@ -2139,10 +2211,7 @@ export function ProjectDetail({
             )}
             {restQuirks.length > 0 && (
               <>
-                <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-[var(--card-dim)]">
-                  Quirk log
-                </p>
-                <div className="divide-y divide-[var(--card-border)]">
+                <div className="mt-2 divide-y divide-[var(--card-border)]">
                   {restQuirks.map((line, i) => renderRow(line, `quirk-${i}`))}
                 </div>
               </>
