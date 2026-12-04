@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
 import { ArrowRight, ChevronDown, ChevronRight, ExternalLink, Flame, Moon, Pause, Sun, TriangleAlert, Users } from "lucide-react";
@@ -122,6 +122,10 @@ export function App() {
     queryFn: () => api.getSettings({}),
   });
   const [, setSettingsTick] = useState(0);
+  // The stored default view is applied once per distinct value: the
+  // home toggle stays a session switch, so a settings refetch with the
+  // same default never overrides a view the user picked by hand.
+  const appliedDefaultView = useRef<string | null>(null);
   useEffect(() => {
     const match = settings.data?.currencies.find(
       (c) => c.code === settings.data?.currency,
@@ -129,6 +133,15 @@ export function App() {
     if (match) {
       setCurrencySymbol(match.symbol);
       setSettingsTick((t) => t + 1);
+    }
+    const dv = settings.data?.defaultView;
+    if (
+      dv &&
+      dv !== appliedDefaultView.current &&
+      (dv === "compact" || dv === "list" || dv === "board")
+    ) {
+      appliedDefaultView.current = dv;
+      setViewMode(dv);
     }
   }, [settings.data]);
 

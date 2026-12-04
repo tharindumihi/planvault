@@ -42,6 +42,9 @@ const CURRENCIES = [
 ] as const;
 const DEFAULT_CURRENCY = "LKR";
 
+/* The home view modes the defaultView setting can hold. */
+const VIEW_MODES = ["compact", "list", "board"] as const;
+
 // An ISO 8601 date-time string (e.g. "2026-11-29T06:26:00.000Z") used for
 // the last-extracted stamp. Parsed loosely on purpose: any string
 // Date.parse understands is accepted, then stored as a real timestamp.
@@ -292,39 +295,59 @@ async function loadProjectFlows(db: Db, projectId: number) {
 export const Actions = {
   getSettings: defineAction({
     description:
-      "Returns the app's global settings: the display currency code plus the full currency list to choose from (code, symbol, label). Settings live in their own table and apply app-wide.",
+      "Returns the app's global settings: the display currency code plus the full currency list to choose from (code, symbol, label), and the default home view (compact, list or board). Settings live in their own table and apply app-wide.",
     request: z.object({}),
     response: z.object({
       currency: z.string(),
       currencies: z.array(
         z.object({ code: z.string(), symbol: z.string(), label: z.string() }),
       ),
+      defaultView: z.string(),
     }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
-      const rows = await db
-        .select()
-        .from(schema.settings)
-        .where(eq(schema.settings.key, "currency"));
-      const stored = rows[0]?.value;
-      const currency = CURRENCIES.some((c) => c.code === stored)
-        ? stored!
+      const rows = await db.select().from(schema.settings);
+      const stored = new Map(rows.map((r) => [r.key, r.value]));
+      const currencyStored = stored.get("currency");
+      const currency = CURRENCIES.some((c) => c.code === currencyStored)
+        ? currencyStored!
         : DEFAULT_CURRENCY;
-      return { currency, currencies: CURRENCIES.map((c) => ({ ...c })) };
+      const viewStored = stored.get("defaultView");
+      const defaultView = VIEW_MODES.some((v) => v === viewStored)
+        ? viewStored!
+        : "compact";
+      return {
+        currency,
+        currencies: CURRENCIES.map((c) => ({ ...c })),
+        defaultView,
+      };
     },
   }),
 
   updateSetting: defineAction({
     description:
-      "Changes one global setting. The only key today is 'currency' and its value must be one of the currency codes returned by getSettings. Display only - stored amounts are never converted.",
+      "Changes one global setting. Keys: 'currency' (value must be one of the currency codes returned by getSettings; display only, stored amounts are never converted) and 'defaultView' (value compact, list or board - the view the Projects page opens in).",
     request: z.object({
-      key: z.enum(["currency"]),
+      key: z.enum(["currency", "defaultView"]),
       value: z.string().trim().min(1).max(20),
     }),
-    response: z.object({ ok: z.literal(true), currency: z.string() }),
+    response: z.object({
+      ok: z.literal(true),
+      key: z.string(),
+      value: z.string(),
+    }),
     async handler(ctx, args) {
-      if (!CURRENCIES.some((c) => c.code === args.value)) {
+      if (
+        args.key === "currency" &&
+        !CURRENCIES.some((c) => c.code === args.value)
+      ) {
         throw new Error(`Unknown currency code: ${args.value}`);
+      }
+      if (
+        args.key === "defaultView" &&
+        !VIEW_MODES.some((v) => v === args.value)
+      ) {
+        throw new Error(`Unknown default view: ${args.value}`);
       }
       const db = ctx.db<typeof schema>();
       await db
@@ -334,7 +357,7 @@ export const Actions = {
           target: schema.settings.key,
           set: { value: args.value },
         });
-      return { ok: true as const, currency: args.value };
+      return { ok: true as const, key: args.key, value: args.value };
     },
   }),
 
