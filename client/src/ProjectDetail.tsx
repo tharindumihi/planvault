@@ -429,7 +429,7 @@ function ProjectWorkflowDashboard({
         )}
       </div>
 
-      <div className="mt-4 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
+      <div className="mt-4 grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr))]">
         {steps.length === 0 && (
           <p className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-alt)] p-4 text-sm text-[var(--dim)]">
             Add your first step to track this stage.
