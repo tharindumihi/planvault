@@ -334,46 +334,15 @@ export function KbView({
       >
         Knowledge base
       </SectionTitle>
-      <div className="-mt-1 mb-4 flex items-start gap-4">
-        <svg
-          viewBox="0 0 1024 1024"
-          aria-hidden="true"
-          className="hidden h-16 w-16 shrink-0 text-[var(--text)] sm:block"
-        >
-          <rect
-            x="110"
-            y="110"
-            width="804"
-            height="804"
-            rx="190"
-            fill="currentColor"
-            fillOpacity="0.05"
-            stroke="currentColor"
-            strokeOpacity="0.55"
-            strokeWidth="11"
-          />
-          <g
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="34"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            transform="translate(212 212) scale(25)"
-          >
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-          </g>
-        </svg>
-        <p className="text-sm text-[var(--dim)]">
-          Reusable know-how. Pick a project in the dropdown to see only that
-          project&apos;s knowledge. Each entry opens as a set of cards:
-          rule sections work as checklists (tick rules off while you review,
-          copy a whole section from the icon in its header), folder
-          structures open as a tappable tree, and spec sections sit in
-          their own card. Tap a colour code to copy it - prices on the
-          right of a row copy too.
-        </p>
-      </div>
+      <p className="-mt-1 mb-4 text-sm text-[var(--dim)]">
+        Reusable know-how. Pick a project in the dropdown to see only that
+        project&apos;s knowledge. Each entry opens as a set of cards:
+        rule sections work as checklists (tick rules off while you review,
+        copy a whole section from the icon in its header), folder
+        structures open as a tappable tree, and spec sections sit in
+        their own card. Tap a colour code to copy it - prices on the
+        right of a row copy too.
+      </p>
       {kb.data && kb.data.entries.length > 0 && (
         <div className="mb-4 space-y-2">
           <select
