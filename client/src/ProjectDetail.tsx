@@ -2150,17 +2150,15 @@ export function ProjectDetail({
                   ? "Start with a short label and a colon (e.g. \"Stack: ...\") to bold the label."
                   : "Start with CRITICAL to surface it as a red warning at the top of the panel."}
               </p>
-              <input
+              <textarea
                 id="gov-new-entry"
                 className={inputCls}
+                rows={3}
                 value={govDraft}
                 maxLength={300}
                 autoFocus
                 placeholder={govSection === "locked" ? "A settled call that must not be re-opened" : "A workaround or gotcha"}
                 onChange={(e) => setGovDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") saveGovAdd();
-                }}
               />
             </div>
             {updateProject.isError && (
@@ -3248,10 +3246,9 @@ export function ProjectDetail({
           ))}
         </ul>
       )}
-      <form onSubmit={submitDecision} className="mt-3 flex items-start gap-2">
-        <textarea
+      <form onSubmit={submitDecision} className="mt-3 flex gap-2">
+        <input
           className={inputCls}
-          rows={3}
           {...FIELDS.createDecision.text}
           aria-label="New decision"
           placeholder="Record a decision…"
