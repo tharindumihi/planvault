@@ -2325,7 +2325,7 @@ export function ProjectDetail({
                   <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--buy)]">
                     <Lock size={12} strokeWidth={2.5} aria-hidden="true" /> Locked decisions
                   </p>
-                  <div className="divide-y divide-[var(--card-border)]">
+                  <div className="divide-y divide-[color-mix(in_srgb,#006fee_32%,transparent)]">
                     {lockedRows.map((r) => renderRow("locked", r))}
                   </div>
                 </div>
@@ -2341,7 +2341,7 @@ export function ProjectDetail({
                   <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[var(--note-amber)]">
                     <Wrench size={12} strokeWidth={2.5} aria-hidden="true" /> Quirk log
                   </p>
-                  <div className="divide-y divide-[var(--card-border)]">
+                  <div className="divide-y divide-[color-mix(in_srgb,#ff9f43_32%,transparent)]">
                     {restQuirks.map((r) => renderRow("quirk", r))}
                   </div>
                 </div>
