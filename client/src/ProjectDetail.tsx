@@ -1291,7 +1291,9 @@ export function ProjectDetail({
     );
   };
   const saveGovAdd = () => {
-    const text = govDraft.trim();
+    // One Add is one entry: the text area's line breaks are joined
+    // into a single line, since entries are stored one per line.
+    const text = govDraft.replace(/\s*\n\s*/g, " ").trim();
     if (!text) return;
     const args =
       govSection === "locked"
