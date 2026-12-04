@@ -1,4 +1,6 @@
 import { useState, type FormEvent, type SyntheticEvent } from "react";
+import { X } from "lucide-react";
+import { FilePathInput } from "./ProjectResourcesTab";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -570,6 +572,18 @@ export function StageForm({
   const [durationLabel, setDurationLabel] = useState(stage?.durationLabel ?? "");
   const [status, setStatus] = useState(stage?.status ?? "not_started");
   const [readKbIds, setReadKbIds] = useState<number[]>(stage?.kbIds ?? []);
+  // Create mode only: the new stage's first steps, equipment and
+  // resources, filled in here and saved with the stage (the sections
+  // render only when creating; in edit mode those pieces are managed
+  // inside the stage itself).
+  const [stepRows, setStepRows] = useState<string[]>([""]);
+  const [equipRows, setEquipRows] = useState<
+    { name: string; bucket: "buy_now" | "buy_later" | "dont_buy_yet"; cost: string }[]
+  >([{ name: "", bucket: "buy_now", cost: "" }]);
+  const [linkRows, setLinkRows] = useState<{ title: string; url: string }[]>([
+    { title: "", url: "" },
+  ]);
+  const [fileRows, setFileRows] = useState<string[]>([""]);
   const [error, setError] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
 
@@ -579,9 +593,49 @@ export function StageForm({
         await api.updateStage({ id: stage.id, title, whatToDo, how, whatNotToDo, outcome, targetDate, durationLabel, status });
         await api.setStageKbLinks({ stageId: stage.id, kbIds: readKbIds });
       } else {
+        // Parse the create-only rows up front, so a bad price or URL
+        // stops the save before the stage exists.
+        const stepTexts = stepRows.map((row) => row.trim().slice(0, 300)).filter(Boolean);
+        const equipParsed = equipRows
+          .filter((row) => row.name.trim())
+          .map((row) => {
+            const parsed = row.cost.trim() === "" ? null : Number(row.cost);
+            if (parsed !== null && (Number.isNaN(parsed) || parsed < 0)) {
+              throw new Error(`Equipment "${row.name.trim()}": price must be a number, or left blank.`);
+            }
+            return { name: row.name.trim(), bucket: row.bucket, cost: parsed };
+          });
+        const linkParsed = linkRows
+          .filter((row) => row.url.trim())
+          .map((row) => {
+            const url = row.url.trim();
+            let protocol = "";
+            try {
+              protocol = new URL(url).protocol;
+            } catch {
+              throw new Error(`Resource link "${url}" is not a valid URL.`);
+            }
+            if (protocol !== "http:" && protocol !== "https:") {
+              throw new Error(`Resource link "${url}" must use http or https.`);
+            }
+            return { name: row.title.trim() || url.slice(0, 255), url };
+          });
+        const filePaths = fileRows.map((row) => row.trim()).filter(Boolean);
         const created = await api.createStage({ projectId, title, whatToDo, how, whatNotToDo, outcome, targetDate, durationLabel, status });
         if (readKbIds.length > 0) {
           await api.setStageKbLinks({ stageId: created.id, kbIds: readKbIds });
+        }
+        for (const text of stepTexts) {
+          await api.createChecklistItem({ stageId: created.id, text });
+        }
+        for (const item of equipParsed) {
+          await api.createEquipment({ stageId: created.id, name: item.name, bucket: item.bucket, cost: item.cost });
+        }
+        for (const link of linkParsed) {
+          await api.createWebResource({ projectId, name: link.name, url: link.url, stageIds: [created.id] });
+        }
+        for (const path of filePaths) {
+          await api.createFileReference({ projectId, path, stageIds: [created.id] });
         }
       }
     },
@@ -728,6 +782,205 @@ export function StageForm({
             </p>
           )}
         </fieldset>
+        {!stage && (
+          <>
+            <fieldset>
+              <legend className={labelCls}>Checklist steps</legend>
+              <p className="mb-1.5 text-xs text-[var(--dim)]">
+                The stage&apos;s steps, saved in order. Write each as
+                &quot;Title - description&quot;, or just a description - the
+                title is optional. Empty rows are ignored.
+              </p>
+              <div className="space-y-2">
+                {stepRows.map((row, i) => (
+                  <div key={i} className="flex gap-2">
+                    <input
+                      className={inputCls}
+                      value={row}
+                      maxLength={300}
+                      placeholder={`Step ${i + 1}`}
+                      aria-label={`Checklist step ${i + 1}`}
+                      onChange={(e) =>
+                        setStepRows((prev) => prev.map((r, j) => (j === i ? e.target.value : r)))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      aria-label={`Remove step ${i + 1}`}
+                      onClick={() => setStepRows((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`${smallGhostBtn} mt-2`}
+                onClick={() => setStepRows((prev) => [...prev, ""])}
+              >
+                + Add step
+              </button>
+            </fieldset>
+            <fieldset>
+              <legend className={labelCls}>Equipment</legend>
+              <p className="mb-1.5 text-xs text-[var(--dim)]">
+                Things this stage needs, with their bucket and price. Empty
+                rows are ignored.
+              </p>
+              <div className="space-y-2">
+                {equipRows.map((row, i) => (
+                  <div key={i} className="flex gap-2">
+                    <input
+                      className={`${inputCls} min-w-0 flex-1`}
+                      value={row.name}
+                      maxLength={200}
+                      placeholder="Item name"
+                      aria-label={`Equipment ${i + 1} name`}
+                      onChange={(e) =>
+                        setEquipRows((prev) =>
+                          prev.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)),
+                        )
+                      }
+                    />
+                    <select
+                      className={`${inputCls} w-32 shrink-0`}
+                      value={row.bucket}
+                      aria-label={`Equipment ${i + 1} bucket`}
+                      onChange={(e) =>
+                        setEquipRows((prev) =>
+                          prev.map((r, j) =>
+                            j === i
+                              ? { ...r, bucket: e.target.value as typeof r.bucket }
+                              : r,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="buy_now">Buy Now</option>
+                      <option value="buy_later">Buy Later</option>
+                      <option value="dont_buy_yet">Don&apos;t Buy Yet</option>
+                    </select>
+                    <input
+                      className={`${inputCls} w-24 shrink-0`}
+                      value={row.cost}
+                      inputMode="decimal"
+                      placeholder="Price"
+                      aria-label={`Equipment ${i + 1} price`}
+                      onChange={(e) =>
+                        setEquipRows((prev) =>
+                          prev.map((r, j) => (j === i ? { ...r, cost: e.target.value } : r)),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      aria-label={`Remove equipment ${i + 1}`}
+                      onClick={() => setEquipRows((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`${smallGhostBtn} mt-2`}
+                onClick={() =>
+                  setEquipRows((prev) => [...prev, { name: "", bucket: "buy_now", cost: "" }])
+                }
+              >
+                + Add equipment
+              </button>
+            </fieldset>
+            <fieldset>
+              <legend className={labelCls}>Resources</legend>
+              <p className="mb-1.5 text-xs text-[var(--dim)]">
+                Links and files for this stage. Files are referenced by
+                path only - never copied. Empty rows are ignored.
+              </p>
+              <p className={`${labelCls} mt-2`}>Web links</p>
+              <div className="space-y-2">
+                {linkRows.map((row, i) => (
+                  <div key={i} className="flex gap-2">
+                    <input
+                      className={`${inputCls} min-w-0 flex-1`}
+                      value={row.title}
+                      maxLength={255}
+                      placeholder="Link title"
+                      aria-label={`Resource link ${i + 1} title`}
+                      onChange={(e) =>
+                        setLinkRows((prev) =>
+                          prev.map((r, j) => (j === i ? { ...r, title: e.target.value } : r)),
+                        )
+                      }
+                    />
+                    <input
+                      className={`${inputCls} min-w-0 flex-1`}
+                      value={row.url}
+                      maxLength={2000}
+                      placeholder="https://..."
+                      aria-label={`Resource link ${i + 1} URL`}
+                      onChange={(e) =>
+                        setLinkRows((prev) =>
+                          prev.map((r, j) => (j === i ? { ...r, url: e.target.value } : r)),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      aria-label={`Remove link ${i + 1}`}
+                      onClick={() => setLinkRows((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`${smallGhostBtn} mt-2`}
+                onClick={() => setLinkRows((prev) => [...prev, { title: "", url: "" }])}
+              >
+                + Add link
+              </button>
+              <p className={`${labelCls} mt-4`}>Files</p>
+              <div className="space-y-2">
+                {fileRows.map((row, i) => (
+                  <div key={i} className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <FilePathInput
+                        id={`sf-file-${i}`}
+                        value={row}
+                        onChange={(path) =>
+                          setFileRows((prev) => prev.map((r, j) => (j === i ? path : r)))
+                        }
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      aria-label={`Remove file ${i + 1}`}
+                      onClick={() => setFileRows((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`${smallGhostBtn} mt-2`}
+                onClick={() => setFileRows((prev) => [...prev, ""])}
+              >
+                + Add file
+              </button>
+            </fieldset>
+          </>
+        )}
         <FormError message={error} />
         <button type="submit" className={`${primaryBtn} w-full`} disabled={save.isPending}>
           {save.isPending ? "Saving…" : stage ? "Save changes" : "Add stage"}

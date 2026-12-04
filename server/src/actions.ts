@@ -872,6 +872,13 @@ export const Actions = {
         );
         statements.push(db.delete(schema.flows).where(eq(schema.flows.projectId, args.id)));
       }
+      if (resources.length > 0) {
+        // Stage links must go before the stages themselves: they hold a
+        // foreign key to stages, so deleting stages first fails the
+        // whole delete whenever a resource is linked to a stage.
+        statements.push(db.delete(schema.resourceStageLinks)
+          .where(inArray(schema.resourceStageLinks.resourceId, resources.map((r) => r.id))));
+      }
       if (stageIds.length) {
         statements.push(
           db.delete(schema.equipment).where(inArray(schema.equipment.stageId, stageIds)),
@@ -896,10 +903,6 @@ export const Actions = {
           .delete(schema.kbProjectLinks)
           .where(eq(schema.kbProjectLinks.projectId, args.id)),
       );
-      if (resources.length > 0) {
-        statements.push(db.delete(schema.resourceStageLinks)
-          .where(inArray(schema.resourceStageLinks.resourceId, resources.map((r) => r.id))));
-      }
       statements.push(db.delete(schema.projectResources).where(eq(schema.projectResources.projectId, args.id)));
       statements.push(db.delete(schema.projects).where(eq(schema.projects.id, args.id)));
       const [first, ...rest] = statements;
