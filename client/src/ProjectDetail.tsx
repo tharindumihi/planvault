@@ -443,7 +443,7 @@ function ProjectWorkflowDashboard({
           return (
             <article
               key={step.checklistId ?? `${step.title}-${index}`}
-              className={`flex h-full min-w-0 flex-col rounded-xl border bg-[var(--surface-alt)] text-[var(--text)] transition-[border-color] duration-150 ${
+              className={`step-card flex h-full min-w-0 flex-col rounded-xl border bg-[var(--surface-alt)] text-[var(--text)] ${
                 active ? "border-[var(--teal-solid)]" : "border-[var(--border)]"
               }`}
             >

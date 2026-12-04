@@ -574,3 +574,21 @@ textarea:user-invalid {
     animation: none;
   }
 }
+
+/* Workflow step cards (the numbered Step 01 / 02 cards inside a stage)
+   get the pipeline cards' hover lift, so both card families feel the
+   same under the mouse. */
+.step-card {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease, background-color 200ms ease;
+}
+.step-card:hover {
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-card {
+    transition: none;
+  }
+  .step-card:hover {
+    transform: none;
+  }
+}
