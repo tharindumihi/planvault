@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, TriangleAlert, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, TriangleAlert, Users } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -662,6 +662,41 @@ function withRiskSeverity(risks: string, lineIndex: number, severity: RiskSeveri
     .join("\n");
 }
 
+/** Replace one risk line's text, keeping its severity marker.
+ *  lineIndex counts only the non-empty lines, same as withRiskSeverity. */
+function withRiskText(risks: string, lineIndex: number, newText: string): string {
+  let seen = -1;
+  return risks
+    .split("\n")
+    .map((raw) => {
+      if (!raw.trim()) return raw;
+      seen += 1;
+      if (seen !== lineIndex) return raw;
+      const { severity } = parseRiskLine(raw);
+      return severity ? `[${RISK_SEVERITY_META[severity].label}] ${newText}` : newText;
+    })
+    .join("\n");
+}
+
+/** Remove one risk line. lineIndex counts only the non-empty lines. */
+function withoutRiskLine(risks: string, lineIndex: number): string {
+  let seen = -1;
+  return risks
+    .split("\n")
+    .filter((raw) => {
+      if (!raw.trim()) return true;
+      seen += 1;
+      return seen !== lineIndex;
+    })
+    .join("\n");
+}
+
+/** Append a new risk line at the end of the stored risks text. */
+function withAddedRisk(risks: string, text: string): string {
+  const base = risks.replace(/\s+$/, "");
+  return base ? `${base}\n${text}` : text;
+}
+
 /* Locked Decisions & Quirk Log: two free-text fields on the project,
    one entry per line, rendered as one governance panel under the
    Risks panel. A quirk line starting with "CRITICAL" is lifted out
@@ -1121,6 +1156,11 @@ export function ProjectDetail({
   const [chatCountError, setChatCountError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Risks panel: the inline add row and the per-line inline editor.
+  const [riskAdding, setRiskAdding] = useState(false);
+  const [riskDraft, setRiskDraft] = useState("");
+  const [editingRisk, setEditingRisk] = useState<number | null>(null);
+  const [riskEditText, setRiskEditText] = useState("");
   const [copyError, setCopyError] = useState<string | null>(null);
   // Pipeline layout state: which stage the grid + inspector are showing
   // (null = follow the current stage), the two-tap arm on Reset
@@ -1187,6 +1227,27 @@ export function ProjectDetail({
     },
     onError: (e) => setActionError(errMsg(e)),
   });
+  const saveRiskAdd = () => {
+    const text = riskDraft.trim();
+    if (!text) return;
+    updateProject.mutate(
+      { id: projectId, risks: withAddedRisk(project.risks, text) },
+      {
+        onSuccess: () => {
+          setRiskAdding(false);
+          setRiskDraft("");
+        },
+      },
+    );
+  };
+  const saveRiskEdit = (lineIndex: number) => {
+    const text = riskEditText.trim();
+    if (!text) return;
+    updateProject.mutate(
+      { id: projectId, risks: withRiskText(project.risks, lineIndex, text) },
+      { onSuccess: () => setEditingRisk(null) },
+    );
+  };
   const markExtracted = useMutation({
     mutationFn: () => api.markExtracted({ id: projectId }),
     onSuccess: invalidate,
@@ -1822,8 +1883,7 @@ export function ProjectDetail({
           (HIGH red, MED orange, LOW blue) parsed from a marker at the
           start of the line; a short "Label:" lead-in is bolded in
           white, the rest of the line stays soft. */}
-      {(project.why || project.successCriteria || project.risks) && (
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {project.why && (
             <div className="rounded-[var(--radius)] border border-[var(--card-border)] bg-[var(--card-bg)] p-5">
               <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[var(--note-amber)]"><Info size={16} strokeWidth={2.5} aria-hidden="true" /> Why this project</p>
@@ -1836,69 +1896,160 @@ export function ProjectDetail({
               <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-[var(--card-text)]">{project.successCriteria}</p>
             </div>
           )}
-          {project.risks && (
-            <div className="rounded-[var(--radius)] border border-[var(--card-border)] bg-[var(--card-bg)] p-5 sm:col-span-2">
-              <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[var(--note-salmon)]"><TriangleAlert size={16} strokeWidth={2.5} aria-hidden="true" /> Risks &amp; open questions</p>
-              <p className="mt-1.5 text-xs text-[var(--card-dim)]">Sorted by level, highest first. Tap a label to set or change a risk&apos;s level: HIGH, MED or LOW.</p>
-              <div className="mt-2 divide-y divide-[var(--card-border)]">
-                {project.risks
-                  .split("\n")
-                  .map((l) => l.trim())
-                  .filter(Boolean)
-                  .map((rawLine, lineIndex) => ({ rawLine, lineIndex }))
-                  .sort(
-                    (a, b) =>
-                      RISK_SEVERITY_RANK[parseRiskLine(a.rawLine).severity ?? "none"] -
-                      RISK_SEVERITY_RANK[parseRiskLine(b.rawLine).severity ?? "none"],
-                  )
-                  .map(({ rawLine, lineIndex: i }) => {
-                    const { severity, text } = parseRiskLine(rawLine);
-                    const m = text.match(/^([^:]{1,40}:)\s*(.*)$/s);
-                    const meta = severity ? RISK_SEVERITY_META[severity] : null;
-                    const next = RISK_SEVERITY_CYCLE[severity ?? "none"];
+          <div className="rounded-[var(--radius)] border border-[var(--card-border)] bg-[var(--card-bg)] p-5 sm:col-span-2">
+            <div className="flex items-start justify-between gap-3">
+              <p className="flex items-center gap-2 pt-1 text-xs font-bold uppercase tracking-wide text-[var(--note-salmon)]"><TriangleAlert size={16} strokeWidth={2.5} aria-hidden="true" /> Risks &amp; open questions</p>
+              <button
+                type="button"
+                className="hq-compact inline-flex shrink-0 items-center rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)] disabled:opacity-50"
+                disabled={updateProject.isPending}
+                onClick={() => {
+                  if (!riskAdding) {
+                    setRiskAdding(true);
+                    setRiskDraft("");
+                  }
+                }}
+              >
+                <Plus size={14} aria-hidden="true" /> Add
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-[var(--card-dim)]">Sorted by level, highest first. Tap a label to set or change a risk&apos;s level: HIGH, MED or LOW.</p>
+            {project.risks.split("\n").filter((l) => l.trim()).length === 0 && !riskAdding && (
+              <p className="py-3 text-sm text-[var(--card-dim)]">No risks yet. Add the first one with the Add button.</p>
+            )}
+            <div className="mt-2 divide-y divide-[var(--card-border)]">
+              {riskAdding && (
+                <div className="py-3">
+                  <div className="flex gap-2">
+                    <input
+                      className={inputCls}
+                      value={riskDraft}
+                      maxLength={300}
+                      autoFocus
+                      placeholder="Describe the risk or open question"
+                      aria-label="New risk text"
+                      onChange={(e) => setRiskDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveRiskAdd();
+                        if (e.key === "Escape") setRiskAdding(false);
+                      }}
+                    />
+                    <button type="button" className="hq-compact inline-flex shrink-0 items-center rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)] disabled:opacity-50" disabled={updateProject.isPending || !riskDraft.trim()} onClick={saveRiskAdd}>
+                      Save
+                    </button>
+                    <button type="button" className="hq-compact inline-flex shrink-0 items-center rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)]" onClick={() => setRiskAdding(false)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+              {project.risks
+                .split("\n")
+                .map((l) => l.trim())
+                .filter(Boolean)
+                .map((rawLine, lineIndex) => ({ rawLine, lineIndex }))
+                .sort(
+                  (a, b) =>
+                    RISK_SEVERITY_RANK[parseRiskLine(a.rawLine).severity ?? "none"] -
+                    RISK_SEVERITY_RANK[parseRiskLine(b.rawLine).severity ?? "none"],
+                )
+                .map(({ rawLine, lineIndex: i }) => {
+                  const { severity, text } = parseRiskLine(rawLine);
+                  const m = text.match(/^([^:]{1,40}:)\s*(.*)$/s);
+                  const meta = severity ? RISK_SEVERITY_META[severity] : null;
+                  const next = RISK_SEVERITY_CYCLE[severity ?? "none"];
+                  if (editingRisk === i) {
                     return (
-                      <div key={i} className="flex items-start gap-2.5 py-3 text-sm leading-relaxed text-[var(--card-soft)]">
-                        <p className="min-w-0">
-                          <button
-                            type="button"
-                            disabled={updateProject.isPending}
-                            onClick={() =>
-                              updateProject.mutate({
-                                id: projectId,
-                                risks: withRiskSeverity(project.risks, i, next),
-                              })
-                            }
-                            aria-label={
-                              severity
-                                ? `Risk level: ${meta?.label}. Tap to change the level.`
-                                : "Risk level not set. Tap to set the level."
-                            }
-                            title={severity ? `Level ${meta?.label} - tap to change` : "Tap to set the level"}
-                            className="hq-inline mr-2 inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold tracking-wide disabled:opacity-50"
-                            style={
-                              meta
-                                ? { backgroundColor: meta.bg, color: meta.color, borderColor: meta.border }
-                                : { borderStyle: "dashed", borderColor: "var(--card-chip-border)", color: "var(--card-dim)" }
-                            }
-                          >
-                            {meta ? meta.label : "SET LEVEL"}
+                      <div key={i} className="py-3">
+                        <div className="flex gap-2">
+                          <input
+                            className={inputCls}
+                            value={riskEditText}
+                            maxLength={300}
+                            autoFocus
+                            aria-label="Edit risk text"
+                            onChange={(e) => setRiskEditText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") saveRiskEdit(i);
+                              if (e.key === "Escape") setEditingRisk(null);
+                            }}
+                          />
+                          <button type="button" className="hq-compact inline-flex shrink-0 items-center rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)] disabled:opacity-50" disabled={updateProject.isPending || !riskEditText.trim()} onClick={() => saveRiskEdit(i)}>
+                            Save
                           </button>
-                          {m ? (
-                            <>
-                              <span className="font-bold text-[var(--card-text)]">{m[1]}</span> {m[2]}
-                            </>
-                          ) : (
-                            text
-                          )}
-                        </p>
+                          <button type="button" className="hq-compact inline-flex shrink-0 items-center rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)]" onClick={() => setEditingRisk(null)}>
+                            Cancel
+                          </button>
+                        </div>
                       </div>
                     );
-                  })}
-              </div>
+                  }
+                  return (
+                    <div key={i} className="flex items-start gap-2.5 py-3 text-sm leading-relaxed text-[var(--card-soft)]">
+                      <p className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          disabled={updateProject.isPending}
+                          onClick={() =>
+                            updateProject.mutate({
+                              id: projectId,
+                              risks: withRiskSeverity(project.risks, i, next),
+                            })
+                          }
+                          aria-label={
+                            severity
+                              ? `Risk level: ${meta?.label}. Tap to change the level.`
+                              : "Risk level not set. Tap to set the level."
+                          }
+                          title={severity ? `Level ${meta?.label} - tap to change` : "Tap to set the level"}
+                          className="hq-inline mr-2 inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold tracking-wide disabled:opacity-50"
+                          style={
+                            meta
+                              ? { backgroundColor: meta.bg, color: meta.color, borderColor: meta.border }
+                              : { borderStyle: "dashed", borderColor: "var(--card-chip-border)", color: "var(--card-dim)" }
+                          }
+                        >
+                          {meta ? meta.label : "SET LEVEL"}
+                        </button>
+                        {m ? (
+                          <>
+                            <span className="font-bold text-[var(--card-text)]">{m[1]}</span> {m[2]}
+                          </>
+                        ) : (
+                          text
+                        )}
+                      </p>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          className={compactIconBtn}
+                          aria-label={`Edit risk: ${text}`}
+                          disabled={updateProject.isPending}
+                          onClick={() => {
+                            setEditingRisk(i);
+                            setRiskEditText(text);
+                          }}
+                        >
+                          <Pencil size={13} aria-hidden="true" />
+                        </button>
+                        <ConfirmDeleteIcon
+                          label={`Delete risk: ${text}`}
+                          pending={updateProject.isPending}
+                          compact
+                          onConfirm={() =>
+                            updateProject.mutate({
+                              id: projectId,
+                              risks: withoutRiskLine(project.risks, i),
+                            })
+                          }
+                        />
+                      </span>
+                    </div>
+                  );
+                })}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+      </div>
 
       {/* Locked Decisions & Quirk Log: the governance panel under the
           Risks panel, same always-dark card family. Critical quirks
