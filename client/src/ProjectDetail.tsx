@@ -696,6 +696,43 @@ function withAddedRisk(risks: string, text: string): string {
   return base ? `${base}\n${text}` : text;
 }
 
+/** The two sections of the Locked Decisions & Quirk Log panel. */
+type GovField = "locked" | "quirk";
+
+/** Replace one line of a one-entry-per-line text field. lineIndex
+ *  counts only the non-empty lines, same convention as the risk
+ *  helpers; the whole line is replaced (no marker is preserved). */
+function withLineText(text: string, lineIndex: number, newText: string): string {
+  let seen = -1;
+  return text
+    .split("\n")
+    .map((raw) => {
+      if (!raw.trim()) return raw;
+      seen += 1;
+      return seen === lineIndex ? newText : raw;
+    })
+    .join("\n");
+}
+
+/** Remove one line of a one-entry-per-line text field. */
+function withoutLine(text: string, lineIndex: number): string {
+  let seen = -1;
+  return text
+    .split("\n")
+    .filter((raw) => {
+      if (!raw.trim()) return true;
+      seen += 1;
+      return seen !== lineIndex;
+    })
+    .join("\n");
+}
+
+/** Append a line at the end of a one-entry-per-line text field. */
+function appendLine(text: string, line: string): string {
+  const base = text.replace(/\s+$/, "");
+  return base ? `${base}\n${line}` : line;
+}
+
 /* Locked Decisions & Quirk Log: two free-text fields on the project,
    one entry per line, rendered as one governance panel under the
    Risks panel. A quirk line starting with "CRITICAL" is lifted out
@@ -1160,10 +1197,13 @@ export function ProjectDetail({
   const [riskDraft, setRiskDraft] = useState("");
   const [editingRisk, setEditingRisk] = useState<number | null>(null);
   const [riskEditText, setRiskEditText] = useState("");
-  // Locked Decisions & Quirk Log panel: the Edit sheet's drafts.
-  const [govEditing, setGovEditing] = useState(false);
-  const [govLocked, setGovLocked] = useState("");
-  const [govQuirks, setGovQuirks] = useState("");
+  // Locked Decisions & Quirk Log panel: the Add sheet (with its
+  // section pick) and the per-line inline editor.
+  const [govAdding, setGovAdding] = useState(false);
+  const [govSection, setGovSection] = useState<GovField>("locked");
+  const [govDraft, setGovDraft] = useState("");
+  const [editingGov, setEditingGov] = useState<{ field: GovField; index: number } | null>(null);
+  const [govEditText, setGovEditText] = useState("");
   const [copyError, setCopyError] = useState<string | null>(null);
   // Pipeline layout state: which stage the grid + inspector are showing
   // (null = follow the current stage), the two-tap arm on Reset
@@ -1249,6 +1289,36 @@ export function ProjectDetail({
       { id: projectId, risks: withRiskText(project.risks, lineIndex, text) },
       { onSuccess: () => setEditingRisk(null) },
     );
+  };
+  const saveGovAdd = () => {
+    const text = govDraft.trim();
+    if (!text) return;
+    const args =
+      govSection === "locked"
+        ? { id: projectId, lockedDecisions: appendLine(project.lockedDecisions, text) }
+        : { id: projectId, quirks: appendLine(project.quirks, text) };
+    updateProject.mutate(args, {
+      onSuccess: () => {
+        setGovAdding(false);
+        setGovDraft("");
+      },
+    });
+  };
+  const saveGovEdit = () => {
+    const text = govEditText.trim();
+    if (!text || !editingGov) return;
+    const args =
+      editingGov.field === "locked"
+        ? { id: projectId, lockedDecisions: withLineText(project.lockedDecisions, editingGov.index, text) }
+        : { id: projectId, quirks: withLineText(project.quirks, editingGov.index, text) };
+    updateProject.mutate(args, { onSuccess: () => setEditingGov(null) });
+  };
+  const deleteGovLine = (field: GovField, idx: number) => {
+    const args =
+      field === "locked"
+        ? { id: projectId, lockedDecisions: withoutLine(project.lockedDecisions, idx) }
+        : { id: projectId, quirks: withoutLine(project.quirks, idx) };
+    updateProject.mutate(args);
   };
   const markExtracted = useMutation({
     mutationFn: () => api.markExtracted({ id: projectId }),
@@ -2049,75 +2119,135 @@ export function ProjectDetail({
           callouts; locked decisions and the remaining quirks follow
           as hairline-separated rows with bold "Label:" lead-ins.
           The Copy button copies just this panel as plain text. */}
-      {govEditing && (
-        <Sheet title="Edit Locked Decisions & Quirk Log" onClose={() => setGovEditing(false)}>
+      {govAdding && (
+        <Sheet title="Add to Locked Decisions & Quirk Log" onClose={() => setGovAdding(false)}>
           <div className="grid gap-4">
             <div>
-              <label className={labelCls} htmlFor="gov-locked">Locked decisions</label>
-              <p className="mb-1 text-xs text-[var(--dim)]">One per line. Start a line with a short label and a colon (e.g. &quot;Stack: ...&quot;) to bold the label.</p>
-              <textarea
-                id="gov-locked"
-                className={inputCls}
-                rows={5}
-                maxLength={3000}
-                value={govLocked}
-                onChange={(e) => setGovLocked(e.target.value)}
-                placeholder="Settled calls that must not be re-opened, one per line"
-              />
+              <span className="mb-1 block text-xs font-semibold text-[var(--dim)]">Section</span>
+              <span className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5" role="group" aria-label="Section">
+                {(
+                  [
+                    ["locked", "Locked decisions"],
+                    ["quirk", "Quirk log"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={govSection === value}
+                    className={`hq-compact rounded-full px-3.5 py-1 text-[13px] font-semibold whitespace-nowrap ${govSection === value ? "bg-[var(--text)] text-[var(--bg)]" : "text-[var(--dim)]"}`}
+                    onClick={() => setGovSection(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </span>
             </div>
             <div>
-              <label className={labelCls} htmlFor="gov-quirks">Quirk log</label>
-              <p className="mb-1 text-xs text-[var(--dim)]">One per line. Start a line with CRITICAL to surface it as a red warning at the top of the panel.</p>
-              <textarea
-                id="gov-quirks"
+              <label className={labelCls} htmlFor="gov-new-entry">Entry</label>
+              <p className="mb-1 text-xs text-[var(--dim)]">
+                {govSection === "locked"
+                  ? "Start with a short label and a colon (e.g. \"Stack: ...\") to bold the label."
+                  : "Start with CRITICAL to surface it as a red warning at the top of the panel."}
+              </p>
+              <input
+                id="gov-new-entry"
                 className={inputCls}
-                rows={5}
-                maxLength={3000}
-                value={govQuirks}
-                onChange={(e) => setGovQuirks(e.target.value)}
-                placeholder="Workarounds and gotchas, one per line"
+                value={govDraft}
+                maxLength={300}
+                autoFocus
+                placeholder={govSection === "locked" ? "A settled call that must not be re-opened" : "A workaround or gotcha"}
+                onChange={(e) => setGovDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveGovAdd();
+                }}
               />
             </div>
             {updateProject.isError && (
               <p className="text-sm text-[var(--danger)]">Could not save. Try again.</p>
             )}
             <div className="flex gap-2">
-              <button
-                type="button"
-                className={primaryBtn}
-                disabled={updateProject.isPending}
-                onClick={() =>
-                  updateProject.mutate(
-                    { id: projectId, lockedDecisions: govLocked, quirks: govQuirks },
-                    { onSuccess: () => setGovEditing(false) },
-                  )
-                }
-              >
-                Save
+              <button type="button" className={primaryBtn} disabled={updateProject.isPending || !govDraft.trim()} onClick={saveGovAdd}>
+                Add entry
               </button>
-              <button type="button" className={ghostBtn} onClick={() => setGovEditing(false)}>
+              <button type="button" className={ghostBtn} onClick={() => setGovAdding(false)}>
                 Cancel
               </button>
             </div>
           </div>
         </Sheet>
       )}
-      {(project.lockedDecisions.trim() || project.quirks.trim()) && (() => {
-        const locked = governanceLines(project.lockedDecisions);
-        const quirkLines = governanceLines(project.quirks);
-        const critical = quirkLines.filter(isCriticalQuirk);
-        const restQuirks = quirkLines.filter((l) => !isCriticalQuirk(l));
-        const renderRow = (line: string, key: string) => {
+      {(() => {
+        const lockedRows = governanceLines(project.lockedDecisions).map((line, idx) => ({ line, idx }));
+        const quirkRows = governanceLines(project.quirks).map((line, idx) => ({ line, idx }));
+        const critical = quirkRows.filter((r) => isCriticalQuirk(r.line));
+        const restQuirks = quirkRows.filter((r) => !isCriticalQuirk(r.line));
+        const panelBtn = "hq-compact inline-flex shrink-0 items-center rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)] disabled:opacity-50";
+        const renderEditor = () => (
+          <div className="flex gap-2">
+            <input
+              className={inputCls}
+              value={govEditText}
+              maxLength={300}
+              autoFocus
+              aria-label="Edit entry text"
+              onChange={(e) => setGovEditText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") saveGovEdit();
+                if (e.key === "Escape") setEditingGov(null);
+              }}
+            />
+            <button type="button" className={panelBtn} disabled={updateProject.isPending || !govEditText.trim()} onClick={saveGovEdit}>
+              Save
+            </button>
+            <button type="button" className={panelBtn} onClick={() => setEditingGov(null)}>
+              Cancel
+            </button>
+          </div>
+        );
+        const renderButtons = (field: GovField, idx: number, line: string) => (
+          <span className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              className={compactIconBtn}
+              aria-label={`Edit entry: ${line}`}
+              disabled={updateProject.isPending}
+              onClick={() => {
+                setEditingGov({ field, index: idx });
+                setGovEditText(line);
+              }}
+            >
+              <Pencil size={13} aria-hidden="true" />
+            </button>
+            <ConfirmDeleteIcon
+              label={`Delete entry: ${line}`}
+              pending={updateProject.isPending}
+              compact
+              onConfirm={() => deleteGovLine(field, idx)}
+            />
+          </span>
+        );
+        const renderRow = (field: GovField, { line, idx }: { line: string; idx: number }) => {
+          if (editingGov?.field === field && editingGov.index === idx) {
+            return (
+              <div key={`${field}-${idx}`} className="py-3">
+                {renderEditor()}
+              </div>
+            );
+          }
           const m = line.match(/^([^:]{1,40}:)\s*(.*)$/s);
           return (
-            <div key={key} className="py-3 text-sm leading-relaxed text-[var(--card-soft)]">
-              {m ? (
-                <>
-                  <span className="font-bold text-[var(--card-text)]">{m[1]}</span> {m[2]}
-                </>
-              ) : (
-                line
-              )}
+            <div key={`${field}-${idx}`} className="flex items-start gap-2.5 py-3 text-sm leading-relaxed text-[var(--card-soft)]">
+              <p className="min-w-0 flex-1">
+                {m ? (
+                  <>
+                    <span className="font-bold text-[var(--card-text)]">{m[1]}</span> {m[2]}
+                  </>
+                ) : (
+                  line
+                )}
+              </p>
+              {renderButtons(field, idx, line)}
             </div>
           );
         };
@@ -2130,54 +2260,68 @@ export function ProjectDetail({
               <span className="flex shrink-0 items-center gap-2">
                 <button
                   type="button"
-                  className="hq-compact inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)]"
+                  className={panelBtn}
+                  disabled={updateProject.isPending}
                   onClick={() => {
-                    setGovLocked(project.lockedDecisions);
-                    setGovQuirks(project.quirks);
-                    setGovEditing(true);
+                    if (!govAdding) {
+                      setGovSection("locked");
+                      setGovDraft("");
+                      setGovAdding(true);
+                    }
                   }}
-                  aria-label="Edit locked decisions and quirk log"
                 >
-                  <Pencil size={14} aria-hidden="true" />
-                  Edit
+                  <Plus size={14} aria-hidden="true" /> Add
                 </button>
                 <button
-                type="button"
-                className="hq-compact inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--card-chip-border)] px-2.5 text-xs font-semibold text-[var(--card-soft)]"
-                onClick={() => void copyGovernance()}
-                aria-label="Copy locked decisions and quirk log"
-              >
-                {govCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                {govCopied ? "Copied" : "Copy"}
+                  type="button"
+                  className={panelBtn}
+                  onClick={() => void copyGovernance()}
+                  aria-label="Copy locked decisions and quirk log"
+                >
+                  {govCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {govCopied ? "Copied" : "Copy"}
                 </button>
               </span>
             </div>
+            {lockedRows.length === 0 && quirkRows.length === 0 && (
+              <p className="py-3 text-sm text-[var(--card-dim)]">Nothing logged yet. Add the first entry with the Add button.</p>
+            )}
             {critical.length > 0 && (
               <div className="mt-3 space-y-2">
-                {critical.map((line, i) => {
+                {critical.map(({ line, idx }) => {
                   const body = line.replace(/^critical\s*(quirk)?\s*:?\s*/i, "");
+                  const editing = editingGov?.field === "quirk" && editingGov.index === idx;
                   return (
                     <div
-                      key={`crit-${i}`}
+                      key={`crit-${idx}`}
                       className="rounded-md border p-3"
                       style={{ backgroundColor: "#4a1518", borderColor: "#7a2b2c" }}
                     >
-                      <p className="text-xs font-bold uppercase tracking-wide" style={{ color: "#ff8589" }}>
-                        Critical quirk
-                      </p>
-                      <p className="mt-1 text-sm leading-relaxed text-[var(--card-text)]">{body || line}</p>
+                      {editing ? (
+                        renderEditor()
+                      ) : (
+                        <>
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-xs font-bold uppercase tracking-wide" style={{ color: "#ff8589" }}>
+                              Critical quirk
+                            </p>
+                            {renderButtons("quirk", idx, line)}
+                          </div>
+                          <p className="mt-1 text-sm leading-relaxed text-[var(--card-text)]">{body || line}</p>
+                        </>
+                      )}
                     </div>
                   );
                 })}
               </div>
             )}
-            {locked.length > 0 && (
+            {lockedRows.length > 0 && (
               <>
                 <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-[var(--card-dim)]">
                   Locked decisions
                 </p>
                 <div className="divide-y divide-[var(--card-border)]">
-                  {locked.map((line, i) => renderRow(line, `locked-${i}`))}
+                  {lockedRows.map((r) => renderRow("locked", r))}
                 </div>
               </>
             )}
@@ -2187,7 +2331,7 @@ export function ProjectDetail({
                   Quirk log
                 </p>
                 <div className="divide-y divide-[var(--card-border)]">
-                  {restQuirks.map((line, i) => renderRow(line, `quirk-${i}`))}
+                  {restQuirks.map((r) => renderRow("quirk", r))}
                 </div>
               </>
             )}
