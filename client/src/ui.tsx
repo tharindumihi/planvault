@@ -5,9 +5,19 @@ import { copyTextToClipboard } from "./utils/clipboard";
 export { formatDateLabel, formatDateTimeLabel, isOverdue, toDateTimeLocalValue } from "./utils/dates";
 export { copyTextToClipboard } from "./utils/clipboard";
 
+/* The display currency symbol, set from the global currency setting
+   (App loads getSettings and calls setCurrencySymbol). The module
+   default matches the server default (LKR) so first paint is right. */
+let currencySymbol = "Rs";
+
+export function setCurrencySymbol(symbol: string): void {
+  currencySymbol = symbol;
+}
+
 export function money(n: number | null | undefined): string {
   if (n == null) return "no price set";
-  return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const sep = /^[A-Za-z]/.test(currencySymbol) ? " " : "";
+  return `${currencySymbol}${sep}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
 /** Allow only http/https external links so javascript: or data: URIs never become clickable hrefs. */

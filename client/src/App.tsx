@@ -7,13 +7,14 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { ImportView } from "./ImportView";
+import { SettingsView } from "./SettingsView";
 import { KbView } from "./KbView";
 import { ManageView } from "./ManageView";
 import { ProjectDetail } from "./ProjectDetail";
 import { readRoute, writeRoute, type RouteState, type Section } from "./navigation";
 import { ProjectForm } from "./forms";
 import { APP_VERSION } from "./version";
-import { DEV_STAGE_META, OP_STATUS_META, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, safeExternalUrl, smallGhostBtn, type TableSort } from "./ui";
+import { DEV_STAGE_META, OP_STATUS_META, ProgressBar, SectionTitle, SortHeaderLabel, applySort, formatDateLabel, formatDateTimeLabel, ghostBtn, inputCls, isClosedProject, isOverdue, levelCardColor, money, opStatusLabel, primaryBtn, safeExternalUrl, setCurrencySymbol, smallGhostBtn, type TableSort } from "./ui";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -113,6 +114,24 @@ export function App() {
     queryFn: () => api.getOverview({}),
   });
 
+  // Global settings: the display currency drives the shared money()
+  // formatter on every screen. The tick re-renders the tree when the
+  // setting lands, and again when it changes on the Settings page.
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: () => api.getSettings({}),
+  });
+  const [, setSettingsTick] = useState(0);
+  useEffect(() => {
+    const match = settings.data?.currencies.find(
+      (c) => c.code === settings.data?.currency,
+    );
+    if (match) {
+      setCurrencySymbol(match.symbol);
+      setSettingsTick((t) => t + 1);
+    }
+  }, [settings.data]);
+
   const searching = query.trim().length >= 2;
   const search = useQuery({
     queryKey: ["search", query.trim()],
@@ -207,6 +226,7 @@ export function App() {
             {tabBtn("kb", "Knowledge")}
             {tabBtn("manage", "Manage")}
             {tabBtn("import", "Import")}
+            {tabBtn("settings", "Settings")}
             <button
               type="button"
               aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
@@ -705,6 +725,8 @@ export function App() {
           />
         ) : tab === "import" ? (
           <ImportView onOpenProject={openProject} />
+        ) : tab === "settings" ? (
+          <SettingsView />
         ) : searching ? (
           <SearchResults
             query={query.trim()}

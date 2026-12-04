@@ -25,6 +25,23 @@ const stageStatus = z.enum(["not_started", "current", "done"]);
 const bucket = z.enum(["buy_now", "buy_later", "dont_buy_yet"]);
 const optionKind = z.enum(["category", "audience"]);
 
+ /* Global settings: the currencies the display currency can be set to.
+   The stored setting is the code; the symbol is what money() prints in
+   front of amounts. DEFAULT_CURRENCY applies when no row is stored. */
+const CURRENCIES = [
+  { code: "LKR", symbol: "Rs", label: "Sri Lanka Rupee (Rs)" },
+  { code: "USD", symbol: "$", label: "US Dollar ($)" },
+  { code: "EUR", symbol: "\u20ac", label: "Euro (\u20ac)" },
+  { code: "GBP", symbol: "\u00a3", label: "British Pound (\u00a3)" },
+  { code: "INR", symbol: "\u20b9", label: "Indian Rupee (\u20b9)" },
+  { code: "AUD", symbol: "$", label: "Australian Dollar ($)" },
+  { code: "CAD", symbol: "$", label: "Canadian Dollar ($)" },
+  { code: "SGD", symbol: "$", label: "Singapore Dollar ($)" },
+  { code: "JPY", symbol: "\u00a5", label: "Japanese Yen (\u00a5)" },
+  { code: "CNY", symbol: "\u00a5", label: "Chinese Yuan (\u00a5)" },
+] as const;
+const DEFAULT_CURRENCY = "LKR";
+
 // An ISO 8601 date-time string (e.g. "2026-11-29T06:26:00.000Z") used for
 // the last-extracted stamp. Parsed loosely on purpose: any string
 // Date.parse understands is accepted, then stored as a real timestamp.
@@ -273,6 +290,54 @@ async function loadProjectFlows(db: Db, projectId: number) {
 }
 
 export const Actions = {
+  getSettings: defineAction({
+    description:
+      "Returns the app's global settings: the display currency code plus the full currency list to choose from (code, symbol, label). Settings live in their own table and apply app-wide.",
+    request: z.object({}),
+    response: z.object({
+      currency: z.string(),
+      currencies: z.array(
+        z.object({ code: z.string(), symbol: z.string(), label: z.string() }),
+      ),
+    }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.settings)
+        .where(eq(schema.settings.key, "currency"));
+      const stored = rows[0]?.value;
+      const currency = CURRENCIES.some((c) => c.code === stored)
+        ? stored!
+        : DEFAULT_CURRENCY;
+      return { currency, currencies: CURRENCIES.map((c) => ({ ...c })) };
+    },
+  }),
+
+  updateSetting: defineAction({
+    description:
+      "Changes one global setting. The only key today is 'currency' and its value must be one of the currency codes returned by getSettings. Display only - stored amounts are never converted.",
+    request: z.object({
+      key: z.enum(["currency"]),
+      value: z.string().trim().min(1).max(20),
+    }),
+    response: z.object({ ok: z.literal(true), currency: z.string() }),
+    async handler(ctx, args) {
+      if (!CURRENCIES.some((c) => c.code === args.value)) {
+        throw new Error(`Unknown currency code: ${args.value}`);
+      }
+      const db = ctx.db<typeof schema>();
+      await db
+        .insert(schema.settings)
+        .values({ key: args.key, value: args.value })
+        .onConflictDoUpdate({
+          target: schema.settings.key,
+          set: { value: args.value },
+        });
+      return { ok: true as const, currency: args.value };
+    },
+  }),
+
   getOverview: defineAction({
     description:
       "Returns every project with its current stage, next action, checklist progress and remaining Buy Now equipment total, plus the combined Buy Now list across all projects.",

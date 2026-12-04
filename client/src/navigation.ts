@@ -1,9 +1,9 @@
-export type Section = "projects" | "actions" | "buy" | "kb" | "manage" | "import";
+export type Section = "projects" | "actions" | "buy" | "kb" | "manage" | "import" | "settings";
 export type ProjectTab = "overview" | "stages" | "flows" | "knowledge" | "calls" | "resources";
 
 export type RouteState = { section: Section; projectId: number | null; detailTab: ProjectTab };
 
-const sections = new Set<Section>(["projects", "actions", "buy", "kb", "manage", "import"]);
+const sections = new Set<Section>(["projects", "actions", "buy", "kb", "manage", "import", "settings"]);
 const projectTabs = new Set<ProjectTab>(["overview", "stages", "flows", "knowledge", "calls", "resources"]);
 
 export function readRoute(url = new URL(window.location.href)): RouteState {

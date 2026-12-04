@@ -266,3 +266,10 @@ export const resourceStageLinks = sqliteTable("resource_stage_links", {
     .notNull()
     .references(() => stages.id),
 });
+
+/* Global app settings as key/value rows (first key: "currency").
+   One row per setting; a missing row means the default applies. */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
