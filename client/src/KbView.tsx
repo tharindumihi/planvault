@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { api, type ApiResponse } from "./api";
 import { KbForm } from "./forms";
 import {
@@ -249,9 +249,20 @@ export function KbView({
           aria-expanded={isOpen}
           onClick={() => toggleExpanded(entry.id)}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--accent-ink)]">
-            <BookOpen size={18} aria-hidden="true" />
-          </span>
+          <svg viewBox="0 0 36 36" aria-hidden="true" className="h-9 w-9 shrink-0">
+            <rect x="1" y="1" width="34" height="34" rx="7" fill="var(--text)" />
+            <g
+              fill="none"
+              stroke="var(--surface)"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              transform="translate(8 8) scale(0.8333)"
+            >
+              <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </g>
+          </svg>
           <span className="min-w-0 flex-1 font-display text-lg font-extrabold leading-snug tracking-tight text-[var(--text)]">
             <HighlightText text={entry.title} query={kbQuery} />
           </span>
