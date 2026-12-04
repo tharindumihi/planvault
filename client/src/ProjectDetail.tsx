@@ -27,7 +27,6 @@ StructuredText,
 applySort,
 compactIconBtn,
 extractKeyPoints,
-dangerBtn,
 formatDateLabel,
 formatDateTimeLabel,
 ghostBtn,
@@ -1170,7 +1169,6 @@ export function ProjectDetail({
   // (null = follow the current stage), the two-tap arm on Reset
   // progress, and the copied flash on Copy stage brief.
   const [selectedStageId, setSelectedStageId] = useState<number | null>(null);
-  const [resetArmed, setResetArmed] = useState(false);
   const [stageCopied, setStageCopied] = useState(false);
   // Copied flash for the Locked Decisions & Quirk Log panel's Copy button.
   const [govCopied, setGovCopied] = useState(false);
@@ -1268,11 +1266,6 @@ export function ProjectDetail({
   const updateStageStatus = useMutation({
     mutationFn: (args: { id: number; status: Stage["status"] }) => api.updateStage(args),
     onSuccess: invalidate,
-    onError: (e) => setActionError(errMsg(e)),
-  });
-  const resetProjectProgress = useMutation({
-    mutationFn: () => api.resetProjectProgress({ projectId }),
-    onSuccess: () => { invalidate(); setResetArmed(false); },
     onError: (e) => setActionError(errMsg(e)),
   });
   const moveStage = useMutation({
@@ -1523,13 +1516,6 @@ export function ProjectDetail({
     }
   };
 
-  /** Reset progress, the reference strip's reset: every done stage goes
-      back to not started. Checklist ticks and bought gear are kept -
-      only the stage completion flags reset. Two-tap armed. */
-  const resetProgress = () => {
-    resetProjectProgress.mutate();
-  };
-
   const submitDecision = (ev: FormEvent) => {
     ev.preventDefault();
     if (!decisionDraft.trim()) {
@@ -1760,7 +1746,7 @@ export function ProjectDetail({
         <div role="tabpanel" aria-labelledby={`project-${projectId}-overview-tab`} tabIndex={0}>
       {/* Progress strip, after the reference dashboard: a big mono
           percentage, stages/steps verified counts, the bar labelled
-          with the current stage, Reset progress and Copy stage brief
+          with the current stage and Copy stage brief
           actions - then the money row (estimated / spent / saved /
           budget) the old at-a-glance card carried. */}
       {(() => {
@@ -1848,20 +1834,6 @@ export function ProjectDetail({
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className={resetArmed ? dangerBtn : smallGhostBtn}
-                  disabled={doneStages === 0}
-                  onClick={() => {
-                    if (resetArmed) resetProgress();
-                    else {
-                      setResetArmed(true);
-                      window.setTimeout(() => setResetArmed(false), 3000);
-                    }
-                  }}
-                >
-                  {resetArmed ? "Tap again to reset" : "Reset progress"}
-                </button>
                 <button
                   type="button"
                   className={`${smallGhostBtn} gap-1.5 border-[var(--teal-solid)] font-semibold text-[var(--teal)]`}
@@ -2211,7 +2183,10 @@ export function ProjectDetail({
             )}
             {restQuirks.length > 0 && (
               <>
-                <div className="mt-2 divide-y divide-[var(--card-border)]">
+                <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-[var(--card-dim)]">
+                  Quirk log
+                </p>
+                <div className="divide-y divide-[var(--card-border)]">
                   {restQuirks.map((line, i) => renderRow(line, `quirk-${i}`))}
                 </div>
               </>
