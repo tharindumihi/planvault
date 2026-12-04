@@ -1986,7 +1986,7 @@ export function ProjectDetail({
                   }
                   return (
                     <div key={i} className="flex items-start gap-2.5 py-3 text-sm leading-relaxed text-[var(--card-soft)]">
-                      <span className="w-[5.25rem] shrink-0">
+                      <span className="shrink-0">
                         <button
                           type="button"
                           disabled={updateProject.isPending}
@@ -2002,7 +2002,7 @@ export function ProjectDetail({
                               : "Risk level not set. Tap to set the level."
                           }
                           title={severity ? `Level ${meta?.label} - tap to change` : "Tap to set the level"}
-                          className="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-bold tracking-wide disabled:opacity-50"
+                          className="hq-inline inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 align-middle text-[11px] font-bold tracking-wide disabled:opacity-50"
                           style={
                             meta
                               ? { backgroundColor: meta.bg, color: meta.color, borderColor: meta.border }
