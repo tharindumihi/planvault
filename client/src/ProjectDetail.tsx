@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, TriangleAlert, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, Target, TriangleAlert, Users } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -1601,12 +1601,6 @@ export function ProjectDetail({
             {project.category}
           </span>
         )}
-        {project.targetDate && (
-          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${isOverdue(project.targetDate) && !isClosedProject(project) ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}>
-            {isOverdue(project.targetDate) && !isClosedProject(project) && <TriangleAlert size={12} aria-hidden="true" />}
-            {isOverdue(project.targetDate) && !isClosedProject(project) ? "Overdue · " : "Target · "}{formatDateLabel(project.targetDate)}
-          </span>
-        )}
         <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--dim)]">
           <Clock size={12} aria-hidden="true" />
           Last extracted · {project.lastExtractedAt ? formatDateTimeLabel(project.lastExtractedAt) : "not recorded yet"}
@@ -1626,10 +1620,14 @@ export function ProjectDetail({
             Difficulty badges are coloured by level (blue low, neutral
             medium, orange high, red top - see LevelBadge in ui.tsx);
             MVP time is not a severity, so its badge always stays
-            neutral. On narrow screens the group wraps under the chips,
-            which is fine. Only the values that exist are shown; the
-            group hides when all three are empty. */}
-        {(project.complexity || project.difficulty || project.mvpTime) && (
+            neutral. The target date closes the group, right after MVP
+            time: same small-caps label pattern, but its value is a
+            highlighted solid accent pill with a Target icon, so it
+            does not read as just another label; overdue turns it to
+            the danger styling instead. On narrow screens the group
+            wraps under the chips, which is fine. Only the values that
+            exist are shown; the group hides when all four are empty. */}
+        {(project.complexity || project.difficulty || project.mvpTime || project.targetDate) && (
           <span className="ml-auto inline-flex flex-wrap items-center gap-x-4 gap-y-1.5 border-l border-[var(--border)] pl-4">
             {project.complexity && (
               <span className="inline-flex items-center gap-2">
@@ -1649,6 +1647,22 @@ export function ProjectDetail({
                 <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs font-bold text-[var(--text)]">
                   {project.mvpTime}
                 </span>
+              </span>
+            )}
+            {project.targetDate && (
+              <span className="inline-flex items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">Target date</span>
+                {isOverdue(project.targetDate) && !isClosedProject(project) ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-0.5 text-xs font-bold text-[var(--danger)]">
+                    <TriangleAlert size={12} aria-hidden="true" />
+                    Overdue · {formatDateLabel(project.targetDate)}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-2 py-0.5 text-xs font-bold text-[var(--accent-ink)]">
+                    <Target size={12} aria-hidden="true" />
+                    {formatDateLabel(project.targetDate)}
+                  </span>
+                )}
               </span>
             )}
           </span>
