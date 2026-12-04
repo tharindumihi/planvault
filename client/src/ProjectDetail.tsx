@@ -3248,9 +3248,10 @@ export function ProjectDetail({
           ))}
         </ul>
       )}
-      <form onSubmit={submitDecision} className="mt-3 flex gap-2">
-        <input
+      <form onSubmit={submitDecision} className="mt-3 flex items-start gap-2">
+        <textarea
           className={inputCls}
+          rows={3}
           {...FIELDS.createDecision.text}
           aria-label="New decision"
           placeholder="Record a decision…"
