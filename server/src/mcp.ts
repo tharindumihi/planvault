@@ -17,6 +17,7 @@
 // goes to stderr.
 
 import { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
@@ -33,6 +34,21 @@ import * as schema from "./schema";
 // --- Database bootstrap (mirrors server/src/standalone.ts) ----------------
 
 const appRoot = join(import.meta.dir, "..", "..");
+
+// The version reported to MCP clients comes from package.json, the one
+// place the version lives - bump it there and both the app footer and
+// this server follow. The fallback only fires if package.json cannot
+// be read at all.
+const APP_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8")) as {
+      version?: unknown;
+    };
+    return typeof pkg.version === "string" && pkg.version ? pkg.version : "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+})();
 const dbPath = process.env.PLANVAULT_DB_PATH ?? join(appRoot, "planvault.db");
 
 const sqlite = new Database(dbPath, { create: true });
@@ -208,7 +224,7 @@ function errorResult(message: string) {
 }
 
 const server = new Server(
-  { name: "planvault", version: "0.1.0" },
+  { name: "planvault", version: APP_VERSION },
   { capabilities: { tools: {} } },
 );
 

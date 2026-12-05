@@ -14,4 +14,4 @@
 export const APP_VERSION =
   typeof __PLANVAULT_VERSION__ !== "undefined"
     ? __PLANVAULT_VERSION__
-    : "0.1.0";
+    : "0.2.0";
