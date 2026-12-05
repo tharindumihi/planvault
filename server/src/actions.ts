@@ -1107,7 +1107,10 @@ export const Actions = {
         .insert(schema.stages)
         .values({
           projectId: args.projectId,
-          position: existing.length,
+          position:
+            existing.length > 0
+              ? Math.max(...existing.map((s) => s.position)) + 1
+              : 0,
           title: args.title,
           whatToDo: args.whatToDo,
           how: args.how,
@@ -1249,16 +1252,20 @@ export const Actions = {
       const swapIndex = args.direction === "up" ? index - 1 : index + 1;
       const other = siblings[swapIndex];
       if (index < 0 || !other) return { ok: true };
-      await db.batch([
-        db
-          .update(schema.stages)
-          .set({ position: other.position })
-          .where(eq(schema.stages.id, stage.id)),
-        db
-          .update(schema.stages)
-          .set({ position: stage.position })
-          .where(eq(schema.stages.id, other.id)),
-      ]);
+      const [moved] = siblings.splice(index, 1);
+      if (!moved) return { ok: true };
+      siblings.splice(swapIndex, 0, moved);
+      const updates = siblings
+        .map((s, i) => ({ s, i }))
+        .filter(({ s, i }) => s.position !== i)
+        .map(({ s, i }) =>
+          db
+            .update(schema.stages)
+            .set({ position: i })
+            .where(eq(schema.stages.id, s.id)),
+        );
+      const [first, ...rest] = updates;
+      if (first) await db.batch([first, ...rest]);
       ctx.invalidateQueries();
       return { ok: true };
     },
