@@ -1250,18 +1250,21 @@ export function ProjectDetail({
     if (!follow) return;
     if (stages.map((s) => s.id).join(",") === follow.order) return;
     pendingFollowRef.current = null;
-    const frame = requestAnimationFrame(() => {
-      const el = document.getElementById(`stage-stack-${follow.stageId}`);
-      if (!el) return;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
-      if (follow.direction) {
-        el.querySelector<HTMLButtonElement>(
-          `button[data-move-arrow="${follow.direction}"]`,
-        )?.focus({ preventScroll: true });
-      }
-    });
-    return () => cancelAnimationFrame(frame);
+    // Synchronous on purpose: a requestAnimationFrame here races the
+    // mutation's own settle re-render, whose effect cleanup cancels
+    // the frame before it fires - and "nearest" scrolling often moved
+    // nothing at all for a collapsed card. "start" pins the moved
+    // stage under the sticky header (the section carries scroll-mt),
+    // so the page visibly tracks the card on every step.
+    const el = document.getElementById(`stage-stack-${follow.stageId}`);
+    if (!el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    if (follow.direction) {
+      el.querySelector<HTMLButtonElement>(
+        `button[data-move-arrow="${follow.direction}"]`,
+      )?.focus({ preventScroll: true });
+    }
   });
 
   // Set when a knowledge entry is opened from a stage's "Read for this
