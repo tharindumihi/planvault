@@ -1234,6 +1234,36 @@ export function ProjectDetail({
     return () => cancelAnimationFrame(frame);
   });
 
+  // Set when a stage is moved (the row arrows, or the Stage number in
+  // the Edit window): once the reordered list renders, the view - and,
+  // for arrow moves, the focus - travels with the moved stage, so it
+  // can be walked up or down without losing it. The order snapshot is
+  // what the effect waits on: it fires only when the order actually
+  // changes, not on the mutation's own re-render.
+  const pendingFollowRef = useRef<{
+    stageId: number;
+    direction: "up" | "down" | null;
+    order: string;
+  } | null>(null);
+  useEffect(() => {
+    const follow = pendingFollowRef.current;
+    if (!follow) return;
+    if (stages.map((s) => s.id).join(",") === follow.order) return;
+    pendingFollowRef.current = null;
+    const frame = requestAnimationFrame(() => {
+      const el = document.getElementById(`stage-stack-${follow.stageId}`);
+      if (!el) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+      if (follow.direction) {
+        el.querySelector<HTMLButtonElement>(
+          `button[data-move-arrow="${follow.direction}"]`,
+        )?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
   // Set when a knowledge entry is opened from a stage's "Read for this
   // stage" list: after the Knowledge tab renders with that entry
   // expanded, scroll the entry into view.
@@ -1343,7 +1373,10 @@ export function ProjectDetail({
   const moveStage = useMutation({
     mutationFn: (args: { id: number; direction: "up" | "down" }) => api.moveStage(args),
     onSuccess: invalidate,
-    onError: (e) => setActionError(errMsg(e)),
+    onError: (e) => {
+      pendingFollowRef.current = null;
+      setActionError(errMsg(e));
+    },
   });
   const deleteStage = useMutation({
     mutationFn: (id: number) => api.deleteStage({ id }),
@@ -2917,18 +2950,34 @@ export function ProjectDetail({
                     <button
                       type="button"
                       className={smallGhostBtn}
+                      data-move-arrow="up"
                       aria-label={`Move ${stage.title} up`}
                       disabled={index === 0}
-                      onClick={() => moveStage.mutate({ id: stage.id, direction: "up" })}
+                      onClick={() => {
+                        pendingFollowRef.current = {
+                          stageId: stage.id,
+                          direction: "up",
+                          order: stages.map((s) => s.id).join(","),
+                        };
+                        moveStage.mutate({ id: stage.id, direction: "up" });
+                      }}
                     >
                       <ArrowUp size={14} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       className={smallGhostBtn}
+                      data-move-arrow="down"
                       aria-label={`Move ${stage.title} down`}
                       disabled={index === stages.length - 1}
-                      onClick={() => moveStage.mutate({ id: stage.id, direction: "down" })}
+                      onClick={() => {
+                        pendingFollowRef.current = {
+                          stageId: stage.id,
+                          direction: "down",
+                          order: stages.map((s) => s.id).join(","),
+                        };
+                        moveStage.mutate({ id: stage.id, direction: "down" });
+                      }}
                     >
                       <ArrowDown size={14} aria-hidden="true" />
                     </button>
@@ -3709,6 +3758,13 @@ export function ProjectDetail({
               : undefined
           }
           stageCount={stages.length}
+          onMoved={(stageId) => {
+            pendingFollowRef.current = {
+              stageId,
+              direction: null,
+              order: stages.map((s) => s.id).join(","),
+            };
+          }}
           projectKb={linkedKb}
           onClose={() => setStageForm(null)}
         />

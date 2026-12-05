@@ -554,6 +554,7 @@ export function StageForm({
   stage,
   stagePosition,
   stageCount,
+  onMoved,
   projectKb,
   onClose,
 }: {
@@ -563,6 +564,9 @@ export function StageForm({
       project's stage count, for the Stage number move field. */
   stagePosition?: number;
   stageCount?: number;
+  /** Called when the save moved the stage to a new position, so the
+      caller can bring the moved stage into view. */
+  onMoved?: (stageId: number) => void;
   /** The knowledge entries linked to this project - the pick list for
       the stage's "Read for this stage" list. */
   projectKb?: { id: number; title: string }[];
@@ -607,6 +611,7 @@ export function StageForm({
             ? parsedNumber
             : undefined;
         await api.updateStage({ id: stage.id, title, whatToDo, how, whatNotToDo, outcome, targetDate, durationLabel, status, ...(moveTo !== undefined ? { moveTo } : {}) });
+        if (moveTo !== undefined) onMoved?.(stage.id);
         await api.setStageKbLinks({ stageId: stage.id, kbIds: readKbIds });
       } else {
         // Parse the create-only rows up front, so a bad price or URL
