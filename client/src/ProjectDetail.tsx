@@ -2817,13 +2817,16 @@ export function ProjectDetail({
                       : "border-[var(--border)]"
                   }`}
                 >
+                  <div
+                    className={`flex items-stretch ${
+                      isOpen ? "border-b border-[var(--border)]" : ""
+                    }`}
+                  >
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     aria-label={`${isOpen ? "Collapse" : "Expand"} stage ${index + 1}: ${stage.title}`}
-                    className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left sm:px-5 ${
-                      isOpen ? "border-b border-[var(--border)]" : ""
-                    }`}
+                    className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left sm:px-5"
                     onClick={() => {
                       if (isOpen) {
                         setOpenStageId(null);
@@ -2910,6 +2913,27 @@ export function ProjectDetail({
                       <ChevronRight size={18} className="shrink-0 text-[var(--dim)]" aria-hidden="true" />
                     )}
                   </button>
+                  <div className="flex shrink-0 flex-col items-center justify-center gap-1 py-2 pr-3">
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      aria-label={`Move ${stage.title} up`}
+                      disabled={index === 0}
+                      onClick={() => moveStage.mutate({ id: stage.id, direction: "up" })}
+                    >
+                      <ArrowUp size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      aria-label={`Move ${stage.title} down`}
+                      disabled={index === stages.length - 1}
+                      onClick={() => moveStage.mutate({ id: stage.id, direction: "down" })}
+                    >
+                      <ArrowDown size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  </div>
                   {isOpen && (
                     <div className="stage-body-in px-4 pb-5 pt-4 sm:px-5">
               <ProjectWorkflowDashboard
@@ -3113,24 +3137,6 @@ export function ProjectDetail({
 
               {/* Stage controls */}
               <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
-                <button
-                  type="button"
-                  className={smallGhostBtn}
-                  aria-label={`Move ${stage.title} up`}
-                  disabled={index === 0}
-                  onClick={() => moveStage.mutate({ id: stage.id, direction: "up" })}
-                >
-                  <ArrowUp size={14} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className={smallGhostBtn}
-                  aria-label={`Move ${stage.title} down`}
-                  disabled={index === stages.length - 1}
-                  onClick={() => moveStage.mutate({ id: stage.id, direction: "down" })}
-                >
-                  <ArrowDown size={14} aria-hidden="true" />
-                </button>
                 <span className="flex-1" />
                 <ConfirmDelete
                   label="Delete stage"
@@ -3697,6 +3703,12 @@ export function ProjectDetail({
         <StageForm
           projectId={projectId}
           stage={stageForm.stage}
+          stagePosition={
+            stageForm.stage
+              ? stages.findIndex((s) => s.id === stageForm.stage?.id) + 1
+              : undefined
+          }
+          stageCount={stages.length}
           projectKb={linkedKb}
           onClose={() => setStageForm(null)}
         />

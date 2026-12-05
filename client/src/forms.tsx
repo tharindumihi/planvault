@@ -552,11 +552,17 @@ export function ProjectForm({
 export function StageForm({
   projectId,
   stage,
+  stagePosition,
+  stageCount,
   projectKb,
   onClose,
 }: {
   projectId: number;
   stage?: Stage;
+  /** Edit mode only: the stage's current 1-based position and the
+      project's stage count, for the Stage number move field. */
+  stagePosition?: number;
+  stageCount?: number;
   /** The knowledge entries linked to this project - the pick list for
       the stage's "Read for this stage" list. */
   projectKb?: { id: number; title: string }[];
@@ -571,6 +577,9 @@ export function StageForm({
   const [targetDate, setTargetDate] = useState(stage?.targetDate ?? "");
   const [durationLabel, setDurationLabel] = useState(stage?.durationLabel ?? "");
   const [status, setStatus] = useState(stage?.status ?? "not_started");
+  const [stageNumber, setStageNumber] = useState(
+    stagePosition !== undefined ? String(stagePosition) : "",
+  );
   const [readKbIds, setReadKbIds] = useState<number[]>(stage?.kbIds ?? []);
   // Create mode only: the new stage's first steps, equipment and
   // resources, filled in here and saved with the stage (the sections
@@ -590,7 +599,14 @@ export function StageForm({
   const save = useMutation({
     mutationFn: async () => {
       if (stage) {
-        await api.updateStage({ id: stage.id, title, whatToDo, how, whatNotToDo, outcome, targetDate, durationLabel, status });
+        const parsedNumber = Number.parseInt(stageNumber, 10);
+        const moveTo =
+          stagePosition !== undefined &&
+          Number.isFinite(parsedNumber) &&
+          parsedNumber !== stagePosition
+            ? parsedNumber
+            : undefined;
+        await api.updateStage({ id: stage.id, title, whatToDo, how, whatNotToDo, outcome, targetDate, durationLabel, status, ...(moveTo !== undefined ? { moveTo } : {}) });
         await api.setStageKbLinks({ stageId: stage.id, kbIds: readKbIds });
       } else {
         // Parse the create-only rows up front, so a bad price or URL
@@ -684,6 +700,23 @@ export function StageForm({
           />
           {titleError && <FormError id="sf-title-error" announce={false} message={titleError} />}
         </div>
+        {stage && stagePosition !== undefined && (
+          <div>
+            <label className={labelCls} htmlFor="sf-number">Stage number</label>
+            <input
+              id="sf-number"
+              type="number"
+              min={1}
+              max={stageCount}
+              className={inputCls}
+              value={stageNumber}
+              onChange={(e) => setStageNumber(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-[var(--dim)]">
+              Position in the roadmap - stage {stagePosition} of {stageCount}. Change the number to move this stage; the others shift to fill.
+            </p>
+          </div>
+        )}
         <div>
           <label className={labelCls} htmlFor="sf-what">What to do</label>
           <textarea

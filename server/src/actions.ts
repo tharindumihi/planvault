@@ -1133,7 +1133,7 @@ export const Actions = {
 
   updateStage: defineAction({
     description:
-      "Updates a stage's title, guidance fields or status; marking it current also points the project at it.",
+      "Updates a stage's title, guidance fields or status; marking it current also points the project at it. moveTo is a 1-based position in the project's roadmap - the stage takes that spot and the stages in between shift to fill.",
     request: z.object({
       id: z.number().int().positive(),
       title: z.string().trim().min(1).max(200).optional(),
@@ -1144,11 +1144,41 @@ export const Actions = {
       targetDate: z.string().max(20).optional(),
       durationLabel: z.string().max(100).optional(),
       status: stageStatus.optional(),
+      moveTo: z.number().int().positive().optional(),
     }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const db = ctx.db<typeof schema>();
-      const { id, ...fields } = args;
+      const { id, moveTo, ...fields } = args;
+      if (moveTo !== undefined) {
+        const stageRows = await db
+          .select({ projectId: schema.stages.projectId })
+          .from(schema.stages)
+          .where(eq(schema.stages.id, id));
+        const stageRow = stageRows[0];
+        if (stageRow) {
+          const siblings = await loadProjectStages(db, stageRow.projectId);
+          const from = siblings.findIndex((s) => s.id === id);
+          const to = Math.min(Math.max(moveTo - 1, 0), siblings.length - 1);
+          if (from >= 0 && to !== from) {
+            const [moved] = siblings.splice(from, 1);
+            if (moved) {
+              siblings.splice(to, 0, moved);
+              const updates = siblings
+                .map((s, i) => ({ s, i }))
+                .filter(({ s, i }) => s.position !== i)
+                .map(({ s, i }) =>
+                  db
+                    .update(schema.stages)
+                    .set({ position: i })
+                    .where(eq(schema.stages.id, s.id)),
+                );
+              const [first, ...rest] = updates;
+              if (first) await db.batch([first, ...rest]);
+            }
+          }
+        }
+      }
       await db
         .update(schema.stages)
         .set({ ...fields, updatedAt: new Date() })
