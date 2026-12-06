@@ -1272,7 +1272,7 @@ export const Actions = {
   }),
 
   deleteStage: defineAction({
-    description: "Deletes a stage together with its equipment and checklist items.",
+    description: "Deletes a stage together with its equipment, checklist items and any workflow attached to it, with the workflow's steps.",
     request: z.object({ id: z.number().int().positive() }),
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
@@ -1283,7 +1283,19 @@ export const Actions = {
         .where(eq(schema.stages.id, args.id));
       const stage = rows[0];
       if (!stage) return { ok: true };
-      await db.batch([
+      const flowRows = await db
+        .select({ id: schema.flows.id })
+        .from(schema.flows)
+        .where(eq(schema.flows.stageId, args.id));
+      const flowIds = flowRows.map((f) => f.id);
+      const statements: BatchItem<"sqlite">[] = [];
+      if (flowIds.length > 0) {
+        statements.push(
+          db.delete(schema.flowSteps).where(inArray(schema.flowSteps.flowId, flowIds)),
+        );
+      }
+      statements.push(
+        db.delete(schema.flows).where(eq(schema.flows.stageId, args.id)),
         db.delete(schema.equipment).where(eq(schema.equipment.stageId, args.id)),
         db
           .delete(schema.checklistItems)
@@ -1295,7 +1307,9 @@ export const Actions = {
           .delete(schema.resourceStageLinks)
           .where(eq(schema.resourceStageLinks.stageId, args.id)),
         db.delete(schema.stages).where(eq(schema.stages.id, args.id)),
-      ]);
+      );
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
       const projectRows = await db
         .select({ currentStageId: schema.projects.currentStageId })
         .from(schema.projects)
@@ -1406,7 +1420,9 @@ export const Actions = {
         .orderBy(asc(schema.checklistItems.position), asc(schema.checklistItems.id));
       const target =
         args.insertAt === undefined
-          ? existing.length
+          ? existing.length > 0
+            ? Math.max(...existing.map((item) => item.position)) + 1
+            : 0
           : Math.min(Math.max(args.insertAt - 1, 0), existing.length);
       if (target < existing.length) {
         const shifts: BatchItem<"sqlite">[] = existing
@@ -2410,7 +2426,10 @@ export const Actions = {
         .insert(schema.flowSteps)
         .values({
           flowId: args.flowId,
-          position: existing.length,
+          position:
+            existing.length > 0
+              ? Math.max(...existing.map((s) => s.position)) + 1
+              : 0,
           title: args.title,
           detail: args.detail,
           icon: args.icon,
@@ -2601,16 +2620,20 @@ export const Actions = {
       const swapIndex = args.direction === "up" ? index - 1 : index + 1;
       const other = siblings[swapIndex];
       if (index < 0 || !other) return { ok: true };
-      await db.batch([
-        db
-          .update(schema.flowSteps)
-          .set({ position: other.position })
-          .where(eq(schema.flowSteps.id, step.id)),
-        db
-          .update(schema.flowSteps)
-          .set({ position: step.position })
-          .where(eq(schema.flowSteps.id, other.id)),
-      ]);
+      const [moved] = siblings.splice(index, 1);
+      if (!moved) return { ok: true };
+      siblings.splice(swapIndex, 0, moved);
+      const updates = siblings
+        .map((s, i) => ({ s, i }))
+        .filter(({ s, i }) => s.position !== i)
+        .map(({ s, i }) =>
+          db
+            .update(schema.flowSteps)
+            .set({ position: i })
+            .where(eq(schema.flowSteps.id, s.id)),
+        );
+      const [first, ...rest] = updates;
+      if (first) await db.batch([first, ...rest]);
       ctx.invalidateQueries();
       return { ok: true };
     },
