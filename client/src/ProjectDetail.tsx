@@ -491,24 +491,19 @@ function ProjectWorkflowDashboard({
                     </span>
                   </button>
                   {stepKbEntries.length > 0 && (
-                    <div className="px-3 pb-1.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--dim)]">
-                        More info
-                      </p>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {stepKbEntries.map((entry) => (
-                          <button
-                            key={entry.id}
-                            type="button"
-                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--hover)]"
-                            aria-label={`Read: ${entry.title}`}
-                            onClick={() => onOpenKb(entry.id)}
-                          >
-                            <BookOpen size={11} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
-                            <span className="truncate">{entry.title}</span>
-                          </button>
-                        ))}
-                      </div>
+                    <div className="space-y-0.5 px-3 pb-1.5">
+                      {stepKbEntries.map((entry) => (
+                        <button
+                          key={entry.id}
+                          type="button"
+                          className="block w-full truncate text-left text-xs font-medium text-[var(--teal)] underline-offset-2 hover:underline"
+                          aria-label={`Read: ${entry.title}`}
+                          title={entry.title}
+                          onClick={() => onOpenKb(entry.id)}
+                        >
+                          {entry.title}
+                        </button>
+                      ))}
                     </div>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
