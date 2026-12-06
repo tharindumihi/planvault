@@ -111,6 +111,10 @@
      which stays the green #10ac84 family. */
   --teal: #0e7569;
   --teal-solid: #14b8a6;
+  /* Link blue for plain text links (the step cards' knowledge lines):
+     the app's blue #006fee in light mode, a brighter tint of the same
+     blue in dark mode so link text stays readable on near-black. */
+  --link: #006fee;
   --teal-bg: #e6f7f4;
   /* Gold accent for the project page's tab bar (active tab marker
      only), borrowed from the reference layout as a small accent on
@@ -200,6 +204,7 @@
     --op-rejected-text: light-dark(#c02b2c, #e55353);
     --op-archived-text: light-dark(#596468, #8a959a);
     --teal: light-dark(#0e7569, #2dd4bf);
+    --link: light-dark(#006fee, #66aaff);
     --teal-bg: light-dark(#e6f7f4, #0d2f2b);
     --gold: light-dark(#8a5f06, #e3b959);
     --hover: light-dark(#e4e4e7, #3f3f46);
@@ -262,6 +267,7 @@
     --op-rejected-text: #e55353;
     --op-archived-text: #8a959a;
     --teal: #2dd4bf;
+    --link: #66aaff;
     --teal-bg: #0d2f2b;
     --gold: #e3b959;
     --hover: #3f3f46;

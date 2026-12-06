@@ -496,7 +496,7 @@ function ProjectWorkflowDashboard({
                         <button
                           key={entry.id}
                           type="button"
-                          className="block w-full truncate text-left text-xs font-medium text-[var(--teal)] underline-offset-2 hover:underline"
+                          className="block w-full truncate text-left text-xs font-medium text-[var(--link)] underline-offset-2 hover:underline"
                           aria-label={`Read: ${entry.title}`}
                           title={entry.title}
                           onClick={() => onOpenKb(entry.id)}
