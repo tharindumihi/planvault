@@ -2936,20 +2936,43 @@ export function ProjectDetail({
                           {deliverable}
                         </span>
                       )}
-                      {!isOpen &&
-                        (stage.checklist.length > 0 || stage.equipment.length > 0) && (
-                          <span className="tnum mt-0.5 block text-xs text-[var(--dim)]">
-                            {stage.checklist.length > 0 && (
-                              <>
-                                {stepsDone}/{stage.checklist.length} steps · {stepsPct}%
-                                {stage.equipment.length > 0 ? " · " : ""}
-                              </>
-                            )}
-                            {stage.equipment.length > 0 && (
-                              <>Est {money(stage.stageCost)}</>
-                            )}
-                          </span>
-                        )}
+                      {((!isOpen &&
+                        (stage.checklist.length > 0 || stage.equipment.length > 0)) ||
+                        stage.targetDate) && (
+                        <span className="tnum mt-0.5 block text-xs text-[var(--dim)]">
+                          {!isOpen && stage.checklist.length > 0 && (
+                            <>
+                              {stepsDone}/{stage.checklist.length} steps · {stepsPct}%
+                              {stage.equipment.length > 0 ? " · " : ""}
+                            </>
+                          )}
+                          {!isOpen && stage.equipment.length > 0 && (
+                            <>Est {money(stage.stageCost)}</>
+                          )}
+                          {stage.targetDate && (
+                            <>
+                              {!isOpen &&
+                              (stage.checklist.length > 0 || stage.equipment.length > 0)
+                                ? " · "
+                                : ""}
+                              <span
+                                className={`inline-flex items-center gap-1 ${
+                                  isOverdue(stage.targetDate) && stage.status !== "done"
+                                    ? "font-semibold text-[var(--danger)]"
+                                    : ""
+                                }`}
+                              >
+                                {isOverdue(stage.targetDate) && stage.status !== "done" ? (
+                                  <TriangleAlert size={12} aria-hidden="true" />
+                                ) : (
+                                  <Target size={12} aria-hidden="true" />
+                                )}
+                                {formatDateLabel(stage.targetDate)}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      )}
                       {stepsPct !== null && (
                         <span className="mt-1.5 flex max-w-md items-center gap-2">
                           <span
@@ -3069,11 +3092,6 @@ export function ProjectDetail({
                   }
                 }}
               />
-              {stage.targetDate && (
-                <p className="mt-4 flex flex-wrap gap-1.5">
-                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${isOverdue(stage.targetDate) && stage.status !== "done" ? "border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]" : "border-[var(--border)] text-[var(--dim)]"}`}>{isOverdue(stage.targetDate) && stage.status !== "done" && <TriangleAlert size={12} aria-hidden="true" />}Target date · {formatDateLabel(stage.targetDate)}</span>
-                </p>
-              )}
               {stage.outcome && (
                 <div className="mt-4 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3.5 py-3">
                   <p className="flex items-center gap-1.5 font-display text-sm font-bold text-[var(--text)]"><Check size={15} strokeWidth={3} aria-hidden="true" /> Done when</p>
