@@ -43,6 +43,13 @@
       "when": 1796301600000,
       "tag": "0006_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796515200000,
+      "tag": "0007_kb_checklist_links",
+      "breakpoints": true
     }
   ]
 }

@@ -193,6 +193,16 @@ export const kbStageLinks = sqliteTable("kb_stage_links", {
     .references(() => stages.id),
 });
 
+export const kbChecklistLinks = sqliteTable("kb_checklist_links", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kbId: integer("kb_id")
+    .notNull()
+    .references(() => kbEntries.id),
+  checklistItemId: integer("checklist_item_id")
+    .notNull()
+    .references(() => checklistItems.id),
+});
+
 // Interactive process flows attached to a project (e.g. a recipe
 // test loop): an ordered chain of steps the user walks through,
 // where a step can be flagged loop_back - completing it restarts the chain

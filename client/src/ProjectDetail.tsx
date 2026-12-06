@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, Target, TriangleAlert, Users, Wrench } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, BookOpen, Bot, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Clock, Copy, ExternalLink, FileText, FileWarning, Folder, GitBranch, Info, Link2, Lock, ListOrdered, Pause, Pencil, Plus, Tag, Target, TriangleAlert, Users, Wrench } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
@@ -272,6 +272,9 @@ function ProjectWorkflowDashboard({
   onUpdateWorkflowStep,
   onDeleteWorkflowStep,
   onEditStage,
+  linkedKb,
+  onOpenKb,
+  onSetStepKb,
 }: {
   guide: ProjectWorkflow;
   stageId: number;
@@ -279,6 +282,9 @@ function ProjectWorkflowDashboard({
   checklist: Stage["checklist"];
   pending: boolean;
   deletingPending: boolean;
+  linkedKb: { id: number; title: string }[];
+  onOpenKb: (kbId: number) => void;
+  onSetStepKb: (args: { itemId: number; kbIds: number[] }) => Promise<boolean>;
   onToggleWorkflowStep: (args: { stageId: number; text: string; ids: number[]; done: boolean }) => Promise<boolean>;
   onAddWorkflowStep: (args: { text: string; insertAt?: number }) => Promise<boolean>;
   onUpdateWorkflowStep: (args: { id: number; text: string; moveTo?: number }) => Promise<boolean>;
@@ -294,6 +300,8 @@ function ProjectWorkflowDashboard({
     };
   });
   const [addStepOpen, setAddStepOpen] = useState(false);
+  const [kbPickerItem, setKbPickerItem] = useState<Stage["checklist"][number] | null>(null);
+  const [kbPickerSelected, setKbPickerSelected] = useState<number[]>([]);
   const [editingStepId, setEditingStepId] = useState<number | null>(null);
   const editButtonRefs = useRef(new Map<number, HTMLButtonElement>());
   const restoreEditFocusRef = useRef<number | null>(null);
@@ -448,6 +456,11 @@ function ProjectWorkflowDashboard({
           const StepIcon = workflowStepIcon(step.title + " " + step.description);
           const stepLabel = step.title || step.description || `step ${index + 1}`;
           const checklistItem = step.items.length === 1 ? step.items[0] : undefined;
+          const stepKbEntries = checklistItem
+            ? checklistItem.kbIds
+                .map((id) => linkedKb.find((k) => k.id === id))
+                .filter((k): k is { id: number; title: string } => k != null)
+            : [];
           return (
             <article
               key={step.checklistId ?? `${step.title}-${index}`}
@@ -477,6 +490,27 @@ function ProjectWorkflowDashboard({
                       <InlineWorkflowText text={step.description} />
                     </span>
                   </button>
+                  {stepKbEntries.length > 0 && (
+                    <div className="px-3 pb-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--dim)]">
+                        More info
+                      </p>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {stepKbEntries.map((entry) => (
+                          <button
+                            key={entry.id}
+                            type="button"
+                            className="inline-flex max-w-full items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-medium text-[var(--text)] transition-colors hover:bg-[var(--hover)]"
+                            aria-label={`Read: ${entry.title}`}
+                            onClick={() => onOpenKb(entry.id)}
+                          >
+                            <BookOpen size={11} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                            <span className="truncate">{entry.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
                     <div className="flex items-center gap-1.5">
                       {checklistItem && (
@@ -500,6 +534,18 @@ function ProjectWorkflowDashboard({
                             compact
                             onConfirm={() => void onDeleteWorkflowStep(checklistItem.id)}
                           />
+                          <button
+                            type="button"
+                            className={compactIconBtn}
+                            aria-label={`Tag knowledge for step ${stepLabel}`}
+                            disabled={pending}
+                            onClick={() => {
+                              setKbPickerItem(checklistItem);
+                              setKbPickerSelected(checklistItem.kbIds);
+                            }}
+                          >
+                            <Tag size={13} aria-hidden="true" />
+                          </button>
                         </>
                       )}
                     </div>
@@ -523,6 +569,60 @@ function ProjectWorkflowDashboard({
           );
         })}
       </div>
+
+      {kbPickerItem && (
+        <Sheet title="Tag knowledge" onClose={() => setKbPickerItem(null)}>
+          <p className="text-sm text-[var(--dim)]">
+            Tagged entries show as More info on this step's card. Only knowledge
+            linked to this project can be tagged.
+          </p>
+          {linkedKb.length === 0 ? (
+            <p className="mt-3 text-sm text-[var(--dim)]">
+              No knowledge is linked to this project yet.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-1.5">
+              {linkedKb.map((entry) => (
+                <li key={entry.id}>
+                  <label className="flex cursor-pointer items-center gap-2.5 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={kbPickerSelected.includes(entry.id)}
+                      onChange={(event) =>
+                        setKbPickerSelected((prev) =>
+                          event.target.checked
+                            ? [...prev, entry.id]
+                            : prev.filter((id) => id !== entry.id),
+                        )
+                      }
+                    />
+                    <BookOpen size={15} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                    <span className="min-w-0 flex-1 text-sm font-medium leading-snug text-[var(--text)]">
+                      {entry.title}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className={smallGhostBtn} onClick={() => setKbPickerItem(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={primaryBtn}
+              disabled={pending}
+              onClick={async () => {
+                const ok = await onSetStepKb({ itemId: kbPickerItem.id, kbIds: kbPickerSelected });
+                if (ok) setKbPickerItem(null);
+              }}
+            >
+              Save tags
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {addStepOpen && (
         <WorkflowStepForm
@@ -1437,6 +1537,12 @@ export function ProjectDetail({
   const updateChecklist = useMutation({
     mutationFn: (args: Parameters<typeof api.updateChecklistItem>[0]) =>
       api.updateChecklistItem(args),
+    onSuccess: invalidate,
+    onError: (e) => setActionError(errMsg(e)),
+  });
+  const setStepKb = useMutation({
+    mutationFn: (args: Parameters<typeof api.setChecklistItemKbLinks>[0]) =>
+      api.setChecklistItemKbLinks(args),
     onSuccess: invalidate,
     onError: (e) => setActionError(errMsg(e)),
   });
@@ -3019,6 +3125,16 @@ export function ProjectDetail({
                 onEditStage={() => setStageForm({ stage })}
                 stageDone={stage.status === "done"}
                 checklist={stage.checklist}
+                linkedKb={linkedKb}
+                onOpenKb={openStageKb}
+                onSetStepKb={async ({ itemId, kbIds }) => {
+                  try {
+                    await setStepKb.mutateAsync({ itemId, kbIds });
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }}
                 pending={addChecklist.isPending || materializeWorkflowSteps.isPending || updateChecklist.isPending || updateChecklistGroup.isPending}
                 deletingPending={deleteChecklist.isPending}
                 onToggleWorkflowStep={async (args) => {

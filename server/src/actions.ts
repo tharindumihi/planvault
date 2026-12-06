@@ -133,6 +133,7 @@ const checklistOut = z.object({
   id: z.number(),
   text: z.string(),
   done: z.boolean(),
+  kbIds: z.array(z.number()),
 });
 
 const stageOut = z.object({
@@ -716,6 +717,19 @@ export const Actions = {
         list.push(l.kbId);
         kbIdsByStage.set(l.stageId, list);
       }
+      const itemIds = checkRows.map((c) => c.id);
+      const itemKbRows = itemIds.length
+        ? await db
+            .select()
+            .from(schema.kbChecklistLinks)
+            .where(inArray(schema.kbChecklistLinks.checklistItemId, itemIds))
+        : [];
+      const kbIdsByItem = new Map<number, number[]>();
+      for (const l of itemKbRows) {
+        const list = kbIdsByItem.get(l.checklistItemId) ?? [];
+        list.push(l.kbId);
+        kbIdsByItem.set(l.checklistItemId, list);
+      }
 
       return {
         project: {
@@ -787,6 +801,7 @@ export const Actions = {
               id: c.id,
               text: c.text,
               done: c.done === 1,
+              kbIds: kbIdsByItem.get(c.id) ?? [],
             })),
             kbIds: kbIdsByStage.get(s.id) ?? [],
           };
@@ -971,6 +986,22 @@ export const Actions = {
         statements.push(
           db.delete(schema.equipment).where(inArray(schema.equipment.stageId, stageIds)),
         );
+        const projectItemRows = await db
+          .select({ id: schema.checklistItems.id })
+          .from(schema.checklistItems)
+          .where(inArray(schema.checklistItems.stageId, stageIds));
+        if (projectItemRows.length > 0) {
+          statements.push(
+            db
+              .delete(schema.kbChecklistLinks)
+              .where(
+                inArray(
+                  schema.kbChecklistLinks.checklistItemId,
+                  projectItemRows.map((i) => i.id),
+                ),
+              ),
+          );
+        }
         statements.push(
           db
             .delete(schema.checklistItems)
@@ -1294,6 +1325,22 @@ export const Actions = {
           db.delete(schema.flowSteps).where(inArray(schema.flowSteps.flowId, flowIds)),
         );
       }
+      const stageItemRows = await db
+        .select({ id: schema.checklistItems.id })
+        .from(schema.checklistItems)
+        .where(eq(schema.checklistItems.stageId, args.id));
+      if (stageItemRows.length > 0) {
+        statements.push(
+          db
+            .delete(schema.kbChecklistLinks)
+            .where(
+              inArray(
+                schema.kbChecklistLinks.checklistItemId,
+                stageItemRows.map((i) => i.id),
+              ),
+            ),
+        );
+      }
       statements.push(
         db.delete(schema.flows).where(eq(schema.flows.stageId, args.id)),
         db.delete(schema.equipment).where(eq(schema.equipment.stageId, args.id)),
@@ -1513,9 +1560,12 @@ export const Actions = {
     response: okResponse,
     async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
       const db = ctx.db<typeof schema>();
-      await db
-        .delete(schema.checklistItems)
-        .where(eq(schema.checklistItems.id, args.id));
+      await db.batch([
+        db
+          .delete(schema.kbChecklistLinks)
+          .where(eq(schema.kbChecklistLinks.checklistItemId, args.id)),
+        db.delete(schema.checklistItems).where(eq(schema.checklistItems.id, args.id)),
+      ]);
       ctx.invalidateQueries();
       return { ok: true };
     },
@@ -1874,6 +1924,7 @@ export const Actions = {
       await db.batch([
         db.delete(schema.kbProjectLinks).where(eq(schema.kbProjectLinks.kbId, args.id)),
         db.delete(schema.kbStageLinks).where(eq(schema.kbStageLinks.kbId, args.id)),
+        db.delete(schema.kbChecklistLinks).where(eq(schema.kbChecklistLinks.kbId, args.id)),
         db.delete(schema.kbEntries).where(eq(schema.kbEntries.id, args.id)),
       ]);
       ctx.invalidateQueries();
@@ -1914,6 +1965,56 @@ export const Actions = {
           .where(eq(schema.kbStageLinks.stageId, args.stageId)),
         ...wanted.map((kbId) =>
           db.insert(schema.kbStageLinks).values({ kbId, stageId: args.stageId }),
+        ),
+      ];
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  setChecklistItemKbLinks: defineAction({
+    description:
+      "Replaces one checklist step's tagged knowledge entries (its 'More info' list on the step card). Only entries already linked to the step's project can be tagged; anything else is rejected.",
+    request: z.object({
+      itemId: z.number().int().positive(),
+      kbIds: z.array(z.number().int().positive()).max(50),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const itemRows = await db
+        .select()
+        .from(schema.checklistItems)
+        .where(eq(schema.checklistItems.id, args.itemId));
+      const item = itemRows[0];
+      if (!item) throw new Error("Checklist item not found.");
+      const stageRows = await db
+        .select()
+        .from(schema.stages)
+        .where(eq(schema.stages.id, item.stageId));
+      const stage = stageRows[0];
+      if (!stage) throw new Error("Stage not found.");
+      const projectLinks = await db
+        .select({ kbId: schema.kbProjectLinks.kbId })
+        .from(schema.kbProjectLinks)
+        .where(eq(schema.kbProjectLinks.projectId, stage.projectId));
+      const allowed = new Set(projectLinks.map((l) => l.kbId));
+      const wanted = [...new Set(args.kbIds)];
+      if (wanted.some((id) => !allowed.has(id))) {
+        throw new Error(
+          "A step can only list knowledge that is linked to its project.",
+        );
+      }
+      const statements: BatchItem<"sqlite">[] = [
+        db
+          .delete(schema.kbChecklistLinks)
+          .where(eq(schema.kbChecklistLinks.checklistItemId, args.itemId)),
+        ...wanted.map((kbId) =>
+          db
+            .insert(schema.kbChecklistLinks)
+            .values({ kbId, checklistItemId: args.itemId }),
         ),
       ];
       const [first, ...rest] = statements;
