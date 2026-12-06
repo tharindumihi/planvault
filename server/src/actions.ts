@@ -2136,7 +2136,7 @@ export const Actions = {
 
   importProject: defineAction({
     description:
-      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, HTTP/HTTPS web resources, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import. Local files are added separately as references with createFileReference - imports carry web resources only.",
+      "Structured intake: creates a complete project card in one call - details, ordered stages (each with equipment buckets and checklist items), decisions, HTTP/HTTPS web resources, links to existing knowledge-base entries, and new knowledge-base entries created and linked by the same import - a new entry can also join stages' reading lists (stageIndexes) and be tagged onto individual checklist steps as their More info (stepRefs). Local files are added separately as references with createFileReference - imports carry web resources only.",
     request: z.object({
       name: z.string().trim().min(1).max(200),
       idea: z.string().max(500).default(""),
@@ -2201,13 +2201,25 @@ export const Actions = {
       // New knowledge-base entries to create with this import. Each one is
       // linked to the new project, and `stageIndexes` additionally puts it
       // on the "Read for this stage" list of those stages (0-based indexes
-      // into this import's own `stages` array).
+      // into this import's own `stages` array). `stepRefs` tags the entry
+      // onto individual checklist steps as their "More info" - each ref is
+      // a stage index plus a step index into that stage's checklist, both
+      // 0-based into this import.
       kb: z
         .array(
           z.object({
             title: z.string().trim().min(1).max(200),
             body: z.string().max(10000).default(""),
             stageIndexes: z.array(z.number().int().min(0)).default([]),
+            stepRefs: z
+              .array(
+                z.object({
+                  stageIndex: z.number().int().min(0),
+                  stepIndex: z.number().int().min(0),
+                }),
+              )
+              .max(50)
+              .default([]),
           }),
         )
         .default([]),
@@ -2250,6 +2262,26 @@ export const Actions = {
               : `Knowledge entry "${entry.title}" has stageIndexes [${badIndexes.join(", ")}], but the import has no stages. Remove stageIndexes, or add the stages it belongs to.`,
           );
         }
+        // stepRefs get the same treatment: the stage index must exist in
+        // this import, and the step index must exist in that stage's
+        // checklist - both rejected before anything is written.
+        for (const ref of entry.stepRefs) {
+          if (ref.stageIndex >= args.stages.length) {
+            throw new Error(
+              args.stages.length > 0
+                ? `Knowledge entry "${entry.title}" has a stepRefs entry with stageIndex ${ref.stageIndex}, but the import has ${args.stages.length} stage(s), so the usable stage indexes are 0 to ${args.stages.length - 1}. Fix stepRefs to point at stages in this import.`
+                : `Knowledge entry "${entry.title}" has a stepRefs entry with stageIndex ${ref.stageIndex}, but the import has no stages. Remove stepRefs, or add the stages it belongs to.`,
+            );
+          }
+          const stepCount = args.stages[ref.stageIndex]?.checklist.length ?? 0;
+          if (ref.stepIndex >= stepCount) {
+            throw new Error(
+              stepCount > 0
+                ? `Knowledge entry "${entry.title}" has a stepRefs entry with stepIndex ${ref.stepIndex} for stage ${ref.stageIndex}, but that stage has ${stepCount} checklist step(s), so the usable step indexes are 0 to ${stepCount - 1}. Fix stepRefs to point at steps in this import.`
+                : `Knowledge entry "${entry.title}" has a stepRefs entry for stage ${ref.stageIndex}, but that stage has no checklist steps. Remove that stepRef, or add the step it belongs to.`,
+            );
+          }
+        }
       }
       const projectResult = await db
         .insert(schema.projects)
@@ -2285,10 +2317,12 @@ export const Actions = {
 
       let currentStageId: number | null = null;
       const stageIds: (number | null)[] = [];
+      const checklistIdsByStage: (number | null)[][] = [];
       for (let i = 0; i < args.stages.length; i++) {
         const stage = args.stages[i];
         if (!stage) {
           stageIds.push(null);
+          checklistIdsByStage.push([]);
           continue;
         }
         const isCurrent =
@@ -2310,7 +2344,10 @@ export const Actions = {
           .returning({ id: schema.stages.id });
         const stageRow = stageResult[0];
         stageIds.push(stageRow?.id ?? null);
-        if (!stageRow) continue;
+        if (!stageRow) {
+          checklistIdsByStage.push([]);
+          continue;
+        }
         if (isCurrent && currentStageId === null) currentStageId = stageRow.id;
         const statements: BatchItem<"sqlite">[] = [];
         for (const e of stage.equipment) {
@@ -2328,15 +2365,20 @@ export const Actions = {
             }),
           );
         }
-        stage.checklist.forEach((text, position) => {
-          statements.push(
-            db
-              .insert(schema.checklistItems)
-              .values({ stageId: stageRow.id, text, position }),
-          );
-        });
         const [first, ...rest] = statements;
         if (first) await db.batch([first, ...rest]);
+        // Checklist items are inserted one by one (not in the batch
+        // above) so their ids are known: a knowledge entry's stepRefs
+        // link to them in the tail batch below.
+        const itemIds: (number | null)[] = [];
+        for (const [position, text] of stage.checklist.entries()) {
+          const itemResult = await db
+            .insert(schema.checklistItems)
+            .values({ stageId: stageRow.id, text, position })
+            .returning({ id: schema.checklistItems.id });
+          itemIds.push(itemResult[0]?.id ?? null);
+        }
+        checklistIdsByStage.push(itemIds);
       }
 
       // Create the import's own knowledge entries (the same insert the
@@ -2383,6 +2425,20 @@ export const Actions = {
           const stageId = stageIds[idx];
           if (stageId != null) {
             tail.push(db.insert(schema.kbStageLinks).values({ kbId, stageId }));
+          }
+        }
+        const seenRefs = new Set<string>();
+        for (const ref of entry.stepRefs) {
+          const key = `${ref.stageIndex}:${ref.stepIndex}`;
+          if (seenRefs.has(key)) continue;
+          seenRefs.add(key);
+          const itemId = checklistIdsByStage[ref.stageIndex]?.[ref.stepIndex];
+          if (itemId != null) {
+            tail.push(
+              db
+                .insert(schema.kbChecklistLinks)
+                .values({ kbId, checklistItemId: itemId }),
+            );
           }
         }
       });

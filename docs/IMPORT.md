@@ -90,11 +90,12 @@ Project fields:
   - "checklist" (array of strings): the concrete steps of this stage, in order.
 - "decisions" (array of strings): decisions the user actually made in this conversation, one per string, in the user's own meaning. Do not include suggestions the user did not accept.
 - "kbIds" (array of numbers): leave this out. It only links knowledge entries that already exist in my PlanVault, and you cannot know their ids.
-- "resources" (array): web pages discussed in the conversation that should be saved to the project. Each resource has a "name", an "http://" or "https://" "url", and an optional "note". Local files cannot be imported.
+- "resources" (array): web resources discussed in this conversation to save on the project. Each entry has a "name", an "http://" or "https://" "url", and an optional "note". Never include local files or invent links.
 - "kb" (array): NEW knowledge-base entries to create and link to this project. Reusable knowledge from this conversation belongs here - rules, prices, how-to steps and reference facts that will matter again - rather than buried in "notes". Each entry is an object:
   - "title" (string, required): a clear title for the entry.
   - "body" (string): the full content of the entry, in plain language, written so it still makes sense months later without this conversation.
   - "stageIndexes" (array of numbers): the 0-based indexes into "stages" of the stages this entry is reading for; those stages will list it in their "Read for this stage" list. Leave it out if the entry applies to the whole project.
+  - "stepRefs" (array of objects): individual steps this entry is tagged onto, shown as "More info" on those step cards. Each object has "stageIndex" (the stage's 0-based index into "stages") and "stepIndex" (the step's 0-based index into that stage's "checklist"). Leave it out unless the entry belongs to specific steps.
   Only include knowledge that actually came up in this conversation. Never invent facts to fill an entry. If there is no reusable knowledge, leave "kb" out.
 
 Length limits: "name" under 200 characters; "idea" and "nextAction" under 500 characters; dates under 20 characters; other project text fields under 2000 characters ("risks", "lockedDecisions" and "quirks" under 3000); stage titles under 200 characters and stage text under 3000 characters; equipment names under 200 characters; each checklist item under 300 characters; each decision under 1000 characters; knowledge entry titles under 200 characters and bodies under 10000 characters.
@@ -198,6 +199,7 @@ an entry that already exists instead of creating a copy, use `kbIds`.
 | `title` | string | required | 200 | The entry's title. |
 | `body` | string | `""` | 10000 | The full content of the entry. |
 | `stageIndexes` | array of numbers | `[]` | - | 0-based indexes into this import's `stages`. The entry is added to those stages' "Read for this stage" lists, on top of the project link every `kb` entry gets. An index that does not match a stage in the import is rejected with an error, before anything is created. |
+| `stepRefs` | array of objects | `[]` | 50 | Each object is `{stageIndex, stepIndex}`, both 0-based: the stage in this import's `stages`, and the step in that stage's `checklist`. The entry is tagged onto those steps and shows as "More info" on their step cards. A ref that does not match a stage or step in the import is rejected with an error, before anything is created. |
 
 ### Optional bookkeeping fields
 
@@ -249,7 +251,8 @@ page):
     {
       "title": "Repair cafe ground rules",
       "body": "Visitors fix their own items with a volunteer working beside them - nobody drops an item off and leaves. Repairs that need certification (gas appliances, mains wiring) are turned away kindly, for safety.",
-      "stageIndexes": [1]
+      "stageIndexes": [1],
+      "stepRefs": [{ "stageIndex": 1, "stepIndex": 0 }]
     }
   ]
 }
@@ -274,3 +277,5 @@ the fix is usually a one-word change. The most common causes:
 - A `kb` entry whose `stageIndexes` points past the end of the `stages`
   list (indexes are 0-based, so with 3 stages the usable indexes are 0, 1
   and 2).
+- A `kb` entry whose `stepRefs` points at a stage that is not in the
+  import, or at a step past the end of that stage's `checklist` list.

@@ -67,6 +67,7 @@ Project fields:
   - "title" (string, required): a clear title for the entry.
   - "body" (string): the full content of the entry, in plain language, written so it still makes sense months later without this conversation.
   - "stageIndexes" (array of numbers): the 0-based indexes into "stages" of the stages this entry is reading for; those stages will list it in their "Read for this stage" list. Leave it out if the entry applies to the whole project.
+  - "stepRefs" (array of objects): individual steps this entry is tagged onto, shown as "More info" on those step cards. Each object has "stageIndex" (the stage's 0-based index into "stages") and "stepIndex" (the step's 0-based index into that stage's "checklist"). Leave it out unless the entry belongs to specific steps.
   Only include knowledge that actually came up in this conversation. Never invent facts to fill an entry. If there is no reusable knowledge, leave "kb" out.
 
 Length limits: "name" under 200 characters; "idea" and "nextAction" under 500 characters; dates under 20 characters; other project text fields under 2000 characters ("risks", "lockedDecisions" and "quirks" under 3000); stage titles under 200 characters and stage text under 3000 characters; equipment names under 200 characters; each checklist item under 300 characters; each decision under 1000 characters; knowledge entry titles under 200 characters and bodies under 10000 characters.
@@ -194,6 +195,7 @@ export const EXAMPLE_IMPORT = {
       title: "Repair cafe ground rules",
       body: "Visitors fix their own items with a volunteer working beside them - nobody drops an item off and leaves. Repairs that need certification (gas appliances, mains wiring) are turned away kindly, for safety. Every item is counted on the tally sheet, repaired or not, before the visitor leaves.",
       stageIndexes: [1],
+      stepRefs: [{ stageIndex: 1, stepIndex: 0 }],
     },
   ],
 };
