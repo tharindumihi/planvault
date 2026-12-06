@@ -415,7 +415,7 @@ function ProjectWorkflowDashboard({
               return (
                 <span
                   key={`node-${index}`}
-                  className="flex min-w-9 flex-1 items-center"
+                  className={`flex items-center ${hasNext ? "w-9" : "w-7"}`}
                   role="listitem"
                   aria-current={active ? "step" : undefined}
                   aria-label={`Step ${index + 1}, ${step.title || step.description}: ${status}`}
