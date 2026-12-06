@@ -271,6 +271,7 @@ function ProjectWorkflowDashboard({
   onAddWorkflowStep,
   onUpdateWorkflowStep,
   onDeleteWorkflowStep,
+  onEditStage,
 }: {
   guide: ProjectWorkflow;
   stageId: number;
@@ -282,6 +283,7 @@ function ProjectWorkflowDashboard({
   onAddWorkflowStep: (args: { text: string; insertAt?: number }) => Promise<boolean>;
   onUpdateWorkflowStep: (args: { id: number; text: string; moveTo?: number }) => Promise<boolean>;
   onDeleteWorkflowStep: (id: number) => Promise<boolean>;
+  onEditStage?: () => void;
 }) {
   const steps = guide.steps.map((step) => {
     const items = checklistForWorkflowStep(step, checklist);
@@ -343,9 +345,16 @@ function ProjectWorkflowDashboard({
       className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)] sm:p-5"
     >
       <header>
-        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--dim)]">
-          What to do
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--dim)]">
+            What to do
+          </p>
+          {onEditStage && (
+            <button type="button" className={smallGhostBtn} onClick={onEditStage}>
+              Edit stage
+            </button>
+          )}
+        </div>
         <h3 className="mt-1 font-display text-lg font-bold leading-snug tracking-tight text-[var(--text)]">
           {guide.title}
         </h3>
@@ -2985,6 +2994,7 @@ export function ProjectDetail({
                 key={stage.id}
                 guide={workflowGuide}
                 stageId={stage.id}
+                onEditStage={() => setStageForm({ stage })}
                 stageDone={stage.status === "done"}
                 checklist={stage.checklist}
                 pending={addChecklist.isPending || materializeWorkflowSteps.isPending || updateChecklist.isPending || updateChecklistGroup.isPending}
@@ -3183,13 +3193,6 @@ export function ProjectDetail({
               {/* Stage controls */}
               <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
                 <span className="flex-1" />
-                <button
-                  type="button"
-                  className={smallGhostBtn}
-                  onClick={() => setStageForm({ stage })}
-                >
-                  Edit stage
-                </button>
                 <ConfirmDelete
                   label="Delete stage"
                   pending={deleteStage.isPending}
