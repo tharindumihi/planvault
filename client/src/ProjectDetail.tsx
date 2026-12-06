@@ -2845,26 +2845,62 @@ export function ProjectDetail({
                 stage.whatToDo.trim().split("\n")[0] ||
                 "";
               return (
-                <section
+                <div
                   key={stage.id}
                   id={`stage-stack-${stage.id}`}
+                  className="flex scroll-mt-24 items-stretch gap-2"
+                >
+                  <div className="flex shrink-0 flex-col items-center justify-center gap-1">
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      data-move-arrow="up"
+                      aria-label={`Move ${stage.title} up`}
+                      disabled={index === 0}
+                      onClick={() => {
+                        pendingFollowRef.current = {
+                          stageId: stage.id,
+                          direction: "up",
+                          order: stages.map((s) => s.id).join(","),
+                        };
+                        moveStage.mutate({ id: stage.id, direction: "up" });
+                      }}
+                    >
+                      <ArrowUp size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className={smallGhostBtn}
+                      data-move-arrow="down"
+                      aria-label={`Move ${stage.title} down`}
+                      disabled={index === stages.length - 1}
+                      onClick={() => {
+                        pendingFollowRef.current = {
+                          stageId: stage.id,
+                          direction: "down",
+                          order: stages.map((s) => s.id).join(","),
+                        };
+                        moveStage.mutate({ id: stage.id, direction: "down" });
+                      }}
+                    >
+                      <ArrowDown size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <section
                   aria-label={`Stage ${index + 1} detail: ${stage.title}`}
-                  className={`scroll-mt-24 overflow-hidden rounded-2xl border bg-[var(--surface)] ${
+                  className={`min-w-0 flex-1 overflow-hidden rounded-2xl border bg-[var(--surface)] ${
                     stage.isCurrent
                       ? "border-[var(--success-border)] shadow-[0_0_0_1px_var(--success-border)]"
                       : "border-[var(--border)]"
                   }`}
                 >
-                  <div
-                    className={`flex items-stretch ${
-                      isOpen ? "border-b border-[var(--border)]" : ""
-                    }`}
-                  >
                   <button
                     type="button"
                     aria-expanded={isOpen}
                     aria-label={`${isOpen ? "Collapse" : "Expand"} stage ${index + 1}: ${stage.title}`}
-                    className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left sm:px-5"
+                    className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left sm:px-5 ${
+                      isOpen ? "border-b border-[var(--border)]" : ""
+                    }`}
                     onClick={() => {
                       if (isOpen) {
                         setOpenStageId(null);
@@ -2951,43 +2987,6 @@ export function ProjectDetail({
                       <ChevronRight size={18} className="shrink-0 text-[var(--dim)]" aria-hidden="true" />
                     )}
                   </button>
-                  <div className="flex shrink-0 flex-col items-center justify-center gap-1 py-2 pr-3">
-                    <button
-                      type="button"
-                      className={smallGhostBtn}
-                      data-move-arrow="up"
-                      aria-label={`Move ${stage.title} up`}
-                      disabled={index === 0}
-                      onClick={() => {
-                        pendingFollowRef.current = {
-                          stageId: stage.id,
-                          direction: "up",
-                          order: stages.map((s) => s.id).join(","),
-                        };
-                        moveStage.mutate({ id: stage.id, direction: "up" });
-                      }}
-                    >
-                      <ArrowUp size={14} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={smallGhostBtn}
-                      data-move-arrow="down"
-                      aria-label={`Move ${stage.title} down`}
-                      disabled={index === stages.length - 1}
-                      onClick={() => {
-                        pendingFollowRef.current = {
-                          stageId: stage.id,
-                          direction: "down",
-                          order: stages.map((s) => s.id).join(","),
-                        };
-                        moveStage.mutate({ id: stage.id, direction: "down" });
-                      }}
-                    >
-                      <ArrowDown size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                  </div>
                   {isOpen && (
                     <div className="stage-body-in px-4 pb-5 pt-4 sm:px-5">
               <ProjectWorkflowDashboard
@@ -3202,6 +3201,7 @@ export function ProjectDetail({
                     </div>
                   )}
                 </section>
+                </div>
               );
             })}
           </div>
