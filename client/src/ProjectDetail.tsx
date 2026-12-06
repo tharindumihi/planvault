@@ -2784,13 +2784,6 @@ export function ProjectDetail({
                     Make current
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={smallGhostBtn}
-                  onClick={() => setStageForm({ stage: selectedStage })}
-                >
-                  Edit stage
-                </button>
               </div>
               <ReadForThisStage
                 stage={selectedStage}
@@ -3190,6 +3183,13 @@ export function ProjectDetail({
               {/* Stage controls */}
               <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4">
                 <span className="flex-1" />
+                <button
+                  type="button"
+                  className={smallGhostBtn}
+                  onClick={() => setStageForm({ stage })}
+                >
+                  Edit stage
+                </button>
                 <ConfirmDelete
                   label="Delete stage"
                   pending={deleteStage.isPending}
