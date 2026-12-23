@@ -48,8 +48,10 @@ export const compactIconBtn =
   "inline-flex h-7 min-h-0 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] transition-colors hover:bg-[var(--hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] disabled:cursor-not-allowed disabled:opacity-50";
 export const compactDangerIconBtn =
   "inline-flex h-7 min-h-0 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] p-0 text-[var(--danger)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE] disabled:cursor-not-allowed disabled:opacity-50";
-export const dangerBtn =
-  "inline-flex items-center justify-center rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--danger)] min-h-11";
+export const quietDeleteBtn =
+  "hq-inline inline-flex items-center justify-center rounded-md border border-[var(--border)] bg-transparent px-2 py-1 text-xs font-medium text-[var(--dim)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)] disabled:opacity-50";
+export const smallDangerBtn =
+  "hq-inline inline-flex items-center justify-center rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-2 py-1 text-xs font-semibold text-[var(--danger)] disabled:opacity-50";
 
 export function SectionTitle({
   children,
@@ -71,7 +73,9 @@ export function SectionTitle({
   );
 }
 
-/** Two-tap delete: first tap arms, second tap within 3s confirms. */
+/** Two-tap delete: first tap arms, second tap within 3s confirms.
+ * Quiet and small at rest so it never draws the eye or catches a
+ * stray click; the danger fill appears only once armed. */
 export function ConfirmDelete({
   label,
   confirmLabel = "Tap again to delete",
@@ -91,7 +95,7 @@ export function ConfirmDelete({
   return (
     <button
       type="button"
-      className={dangerBtn}
+      className={armed ? smallDangerBtn : quietDeleteBtn}
       disabled={pending}
       onClick={() => {
         if (armed) {
@@ -137,7 +141,7 @@ export function ConfirmDeleteIcon({
       className={
         compact
           ? (armed ? compactDangerIconBtn : compactIconBtn)
-          : (armed ? dangerBtn : smallGhostBtn)
+          : (armed ? smallDangerBtn : smallGhostBtn)
       }
       aria-label={armed ? `Tap again to confirm: ${label}` : label}
       disabled={pending}
