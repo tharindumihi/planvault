@@ -62,8 +62,8 @@ export function SectionTitle({
 }) {
   const Heading = level === 1 ? "h1" : "h2";
   return (
-    <div className="mt-10 mb-4 flex flex-wrap items-end justify-between gap-3 border-b-2 border-[var(--text)] pb-2">
-      <Heading className="font-display text-xl font-extrabold tracking-tight text-[var(--text)]">
+    <div className="mb-4 mt-8 flex flex-wrap items-end justify-between gap-3 border-b-2 border-[var(--text)] pb-2">
+      <Heading className="type-heading font-display tracking-tight text-[var(--text)]">
         {children}
       </Heading>
       {right}

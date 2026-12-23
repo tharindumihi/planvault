@@ -335,15 +335,15 @@ export function App() {
                 aria-current={active ? "page" : undefined}
                 className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors ${
                   active
-                    ? "bg-[var(--buy-bg)] font-bold text-[var(--buy)]"
+                    ? "bg-[var(--accent-bg)] font-bold text-[var(--accent-text)]"
                     : "font-medium text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
                 }`}
                 onClick={() => goSection(item.tab)}
               >
-                <Icon size={17} aria-hidden="true" className="shrink-0" />
+                <Icon size={20} aria-hidden="true" className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
                 {item.count != null && item.count > 0 && (
-                  <span className={`tnum shrink-0 text-xs ${active ? "text-[var(--buy)]" : "text-[var(--dim)]"}`}>
+                  <span className={`tnum shrink-0 text-xs ${active ? "text-[var(--accent-text)]" : "text-[var(--dim)]"}`}>
                     {item.count}
                   </span>
                 )}
@@ -387,7 +387,7 @@ export function App() {
             className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium text-[var(--dim)] transition-colors hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
             onClick={toggleTheme}
           >
-            {dark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+            {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
             {dark ? "Light mode" : "Dark mode"}
           </button>
           <nav aria-label="Project links" className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-2.5 text-xs text-[var(--dim)]">
@@ -409,7 +409,7 @@ export function App() {
         {/* Top bar: breadcrumb, global search, Add project. Sticky, so
             search and the primary action stay reachable while scrolling. */}
         <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] backdrop-blur">
-          <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 lg:px-10">
+          <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 lg:px-8">
             <span className="flex shrink-0 items-center gap-2 lg:hidden">
               <img src="/favicon.svg" alt="" width={26} height={26} className="h-[26px] w-[26px] rounded-md" />
               <span className="hidden font-display text-base font-extrabold tracking-tight text-[var(--text)] sm:inline">
@@ -437,7 +437,7 @@ export function App() {
               <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
               <input
                 ref={searchInputRef}
-                className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2 pl-10 pr-14 text-sm text-[var(--text)] shadow-sm outline-none transition placeholder:text-[var(--dim)] focus:border-[var(--buy-solid)] focus:ring-2 focus:ring-[var(--buy-bg)]"
+                className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2 pl-10 pr-14 text-sm text-[var(--text)] shadow-sm outline-none transition placeholder:text-[var(--dim)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-bg)]"
                 type="search"
                 {...FIELDS.search.query}
                 aria-label="Search projects, stages, equipment and knowledge"
@@ -460,7 +460,7 @@ export function App() {
             </button>
             <button
               type="button"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--buy-solid)] px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:brightness-110 sm:px-4"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-[var(--accent-ink)] shadow-sm transition hover:brightness-110 sm:px-4"
               onClick={() => setProjectForm(true)}
             >
               <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
@@ -481,7 +481,7 @@ export function App() {
           </nav>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] overflow-x-clip px-4 pb-12 pt-4 sm:px-6 lg:px-10 lg:pt-6">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] overflow-x-clip px-4 pb-12 pt-4 sm:px-6 lg:px-8 lg:pt-6">
         {projectId !== null ? (
           <ProjectDetail
             projectId={projectId}
@@ -967,28 +967,28 @@ export function App() {
           <section>
             {/* Hero panel: title, view toggle, and the filter row -
                 the reference dashboard's header, in PlanVault terms. */}
-            <div className="relative overflow-hidden rounded-[24px] border border-[var(--hero-border)] bg-[var(--hero-bg)] px-5 py-5 sm:px-7 sm:py-6">
+            <div className="relative overflow-hidden rounded-[14px] border border-[var(--hero-border)] bg-[var(--hero-bg)] p-5 sm:p-6">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
                   backgroundImage:
-                    "radial-gradient(color-mix(in srgb, var(--buy-solid) 13%, transparent) 1px, transparent 1.4px)",
+                    "radial-gradient(color-mix(in srgb, var(--accent) 13%, transparent) 1px, transparent 1.4px)",
                   backgroundSize: "18px 18px",
                 }}
               />
               <div className="relative">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h1 className="flex flex-wrap items-center gap-2.5 font-display text-[28px] font-extrabold leading-tight tracking-tight text-[var(--text)]">
+                    <h1 className="type-title flex flex-wrap items-center gap-2.5 font-display tracking-tight text-[var(--text)]">
                       Your projects
                       {overview.data && (
-                        <span className="rounded-full border border-[var(--buy-border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--buy)]">
+                        <span className="rounded-full border border-[var(--hero-border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--accent-text)]">
                           {overview.data.activeCount} active
                         </span>
                       )}
                     </h1>
-                    <p className="mt-1 text-sm text-[var(--dim)]">
+                    <p className="type-work mt-1 text-[var(--dim)]">
                       Stages, gear, decisions and knowledge - every project in one place.
                     </p>
                   </div>
@@ -1010,7 +1010,7 @@ export function App() {
                           key={m}
                           type="button"
                           aria-pressed={viewMode === m}
-                          className={`hq-compact rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap ${viewMode === m ? "bg-[var(--buy-bg)] text-[var(--buy)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}
+                          className={`hq-compact rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap ${viewMode === m ? "bg-[var(--accent-bg)] text-[var(--accent-text)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}
                           onClick={() => setViewMode(m)}
                         >
                           {m === "compact" ? "Compact" : m === "list" ? "List" : "Board"}
@@ -1044,7 +1044,7 @@ export function App() {
                             aria-pressed={selected}
                             className={`hq-compact rounded-full border px-3 py-1 text-[13px] font-semibold transition ${
                               selected
-                                ? "border-[var(--buy-border)] bg-[var(--buy-bg)] text-[var(--buy)]"
+                                ? "border-[var(--hero-border)] bg-[var(--accent-bg)] text-[var(--accent-text)]"
                                 : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--text)]"
                             }`}
                             onClick={() => setOpStatusFilter(value)}
@@ -1108,7 +1108,7 @@ export function App() {
               </p>
             )}
             {overview.data && projects.length === 0 && (
-              <div className="mt-5 rounded-[18px] border border-dashed border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+              <div className="mt-6 rounded-[14px] border border-dashed border-[var(--border)] bg-[var(--surface)] p-6 text-center">
                 <p className="font-display text-lg font-bold text-[var(--text)]">
                   No projects filed yet
                 </p>
@@ -1129,7 +1129,7 @@ export function App() {
             {overview.data && projects.length > 0 && (
               <>
                 {/* Stat cards */}
-                <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
                   <StatCard
                     label="Active projects"
                     value={String(overview.data.activeCount)}
@@ -1150,11 +1150,11 @@ export function App() {
                     }
                     danger={overdueCount > 0}
                   />
-                  <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
+                  <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
                     <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">
                       Overall progress
                     </p>
-                    <p className="tnum mt-1.5 font-display text-[28px] font-extrabold leading-none text-[var(--text)]">
+                    <p className="type-highlight tnum mt-1.5 font-display text-[var(--text)]">
                       {stageTotal > 0 ? Math.round((stagesDoneTotal / stageTotal) * 100) : 0}%
                     </p>
                     <p className="mt-1.5 text-xs text-[var(--dim)]">
@@ -1169,7 +1169,7 @@ export function App() {
                   </div>
                 </div>
                 {overview.data.totalBudget > 0 && (
-                  <div className="mt-3 rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
+                  <div className="mt-4 rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
                     <p className="tnum text-xs font-medium text-[var(--dim)]">
                       Budget: {money(overview.data.totalSpent)} spent of {money(overview.data.totalBudget)}
                     </p>
@@ -1181,7 +1181,7 @@ export function App() {
                 {(blockedCount > 0 || overdueCount > 0) && (
                   <button
                     type="button"
-                    className="mt-3 flex w-full items-center gap-2.5 rounded-[18px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-left text-sm font-semibold text-[var(--text)]"
+                    className="mt-4 flex w-full items-center gap-2.5 rounded-[14px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-left text-sm font-semibold text-[var(--text)]"
                     onClick={() => goSection("actions")}
                   >
                     <TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-[var(--warning)]" />
@@ -1196,9 +1196,9 @@ export function App() {
                 )}
 
                 {pinnedProjects.length > 0 && viewMode !== "board" && (
-                  <div className="mt-7">
-                    <h2 className="mb-3 flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-[var(--text)]">
-                      <Pin size={15} aria-hidden="true" className="text-[var(--buy)]" />
+                  <div className="mt-6">
+                    <h2 className="type-subheading mb-3 flex items-center gap-2 font-display tracking-tight text-[var(--text)]">
+                      <Pin size={16} aria-hidden="true" className="text-[var(--accent-text)]" />
                       Pinned
                       <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-xs font-bold text-[var(--dim)]">
                         {pinnedProjects.length}
@@ -1213,7 +1213,7 @@ export function App() {
                   </div>
                 )}
 
-                <h2 className="mb-3 mt-7 flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-[var(--text)]">
+                <h2 className="type-subheading mb-3 mt-6 flex items-center gap-2 font-display tracking-tight text-[var(--text)]">
                   All projects
                   <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-xs font-bold text-[var(--dim)]">
                     {displayedProjects.length}
@@ -1238,11 +1238,11 @@ export function App() {
                     onTogglePin={togglePin}
                   />
                 ) : (
-                <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {displayedProjects.map((p) => (
                     <article
                       key={p.id}
-                      className="relative flex flex-col rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
+                      className="relative flex flex-col rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
                     >
                       <PinBadge name={p.name} pinned={pinnedIds.includes(p.id)} onToggle={() => togglePin(p.id)} />
                       <button
@@ -1540,11 +1540,11 @@ function StatCard({
   danger?: boolean;
 }) {
   return (
-    <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
+    <div className="rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
       <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">
         {label}
       </p>
-      <p className="tnum mt-1.5 font-display text-[28px] font-extrabold leading-none text-[var(--text)]">
+      <p className="type-highlight tnum mt-1.5 font-display text-[var(--text)]">
         {value}
       </p>
       <p className={`mt-1.5 text-xs ${danger ? "font-semibold text-[var(--danger)]" : "text-[var(--dim)]"}`}>
@@ -1620,11 +1620,11 @@ function CompactProjectGrid({
   onTogglePin: (id: number) => void;
 }) {
   return (
-    <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+    <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {projects.map((p) => (
         <article
           key={p.id}
-          className="relative flex flex-col rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
+          className="relative flex flex-col rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
         >
           <PinBadge name={p.name} pinned={pinnedIds.includes(p.id)} onToggle={() => onTogglePin(p.id)} />
           <button type="button" className="flex flex-1 flex-col p-4 text-left" onClick={() => onOpenProject(p.id)}>

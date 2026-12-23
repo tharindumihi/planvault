@@ -21,6 +21,19 @@
     <!-- PlanVault logo favicon (client/favicon.svg, copied into dist by the
          build and served by the standalone server at /favicon.svg). -->
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <!-- Inter, bundled offline (design system section 06). The font
+         file lives in client/fonts/ and is copied to dist/fonts/ by
+         the build; if it is absent this simply 404s and the font
+         stack in theme.css falls back cleanly. -->
+    <style>
+      @font-face {
+        font-family: "Inter";
+        src: url("/fonts/InterVariable.woff2") format("woff2");
+        font-weight: 100 900;
+        font-style: normal;
+        font-display: swap;
+      }
+    </style>
     <title>PlanVault</title>
     <script src="./src/main.tsx" type="module"></script>
   </head>

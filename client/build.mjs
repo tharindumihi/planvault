@@ -14,7 +14,7 @@
 // the __PLANVAULT_VERSION__ define that the stale helper never set,
 // blanking the app. The vendored source in this repo is always current.
 
-import { copyFile, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { buildClient } from "../vendor/space-sdk/build.ts";
 
 await buildClient();
@@ -36,4 +36,13 @@ if (bundledIcon) {
   );
   const hashedName = bundledIcon[1].split("/").pop();
   await rm(`./client/dist/assets/${hashedName}`, { force: true });
+}
+
+// Bundled fonts (Inter, design system section 06: offline, no remote
+// fonts). Copy client/fonts/ to dist/fonts/ when present; the folder
+// is optional - without it the font stack falls back cleanly.
+try {
+  await cp("./client/fonts", "./client/dist/fonts", { recursive: true });
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
 }

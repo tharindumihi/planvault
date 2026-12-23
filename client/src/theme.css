@@ -2,6 +2,11 @@
 @import "tailwindcss-safe-area";
 @import "@heroui/styles";
 
+/* Inter first in the font stacks below (design system section 06:
+   bundled offline, no remote fonts). The @font-face lives in
+   index.html; the variable font file sits in client/fonts/ and is
+   copied to dist/fonts/ at build time. Until it is added, the stack
+   falls back to a locally installed Inter, then system fonts. */
 @theme {
   --text-xs: 12px;
   --text-xs--line-height: 16px;
@@ -17,7 +22,8 @@
   --text-2xl--line-height: 32px;
   --text-3xl: 30px;
   --text-3xl--line-height: 36px;
-  --font-display: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Inter", "Noto Sans Sinhala", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter", "Noto Sans Sinhala", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -40,20 +46,27 @@
    buttons). */
 :root {
   color-scheme: light dark;
-  /* Redesign shell (2026-12-23): a warm off-white canvas with white
-     cards on top, instead of white-on-white. Semantic colours below
-     are untouched - they stay the meaning layer on the calmer base. */
-  --bg: #f5f3ef;
+  /* POS design system adoption (2026-12-23, Notion "Stage 1 -
+     Standalone Frontend" sections 03-05): brand blue #2370CD, brand
+     black #151719, soft white #FAFAFA on a neutral base. PlanVault's
+     locked meaning colours below (buy buckets, progress green, stage
+     hexes) are untouched - they stay the meaning layer on this base.
+     --accent is the design system's primary: main actions and
+     selected navigation. --accent-bg / --accent-text are its tint
+     pair for selected states. */
+  --bg: #fafafa;
   --surface: #ffffff;
-  --surface-alt: #faf8f4;
-  --text: #18181b;
-  --dim: #52525b;
-  --border: #e8e3da;
-  --sidebar-bg: #fbfaf7;
-  --hero-bg: #edf2fd;
-  --hero-border: #dbe5fa;
-  --accent: #18181b;
-  --accent-ink: #ffffff;
+  --surface-alt: #f5f5f5;
+  --text: #151719;
+  --dim: #5f6368;
+  --border: #e5e5e5;
+  --sidebar-bg: #ffffff;
+  --hero-bg: #eaf1fb;
+  --hero-border: #d3e2f5;
+  --accent: #2370cd;
+  --accent-ink: #fafafa;
+  --accent-bg: #e8f0fb;
+  --accent-text: #1d62b4;
   /* Status colours: blue (buy now - an action colour, not a health
      signal), orange #ff9f43 (buy later), red #ee5253 (don't buy yet /
      danger), green #10ac84 (done / current / saved only). *-solid are
@@ -73,11 +86,19 @@
   --warning-solid: #ff9f43;
   --warning-bg: #fff5ec;
   --warning-border: #ffddbd;
-  --danger: #b92a2c;
+  --danger: #b4232b;
   --danger-solid: #ee5253;
   --danger-solid-ink: #3d0a0b;
-  --danger-bg: #fef1f1;
-  --danger-border: #facbcb;
+  --danger-bg: #feebec;
+  --danger-border: #f5c6cb;
+  /* Design system section 05 pairs PlanVault never locked:
+     information, highlight, neutral badge (text / tint). */
+  --info: #0b5faf;
+  --info-bg: #e6f4fe;
+  --highlight: #6550b9;
+  --highlight-bg: #f1e9fe;
+  --neutral-badge: #646464;
+  --neutral-badge-bg: #f0f0f0;
   /* Project cards (home grid, board columns, and the card-style
      panels that share these tokens) follow the colour scheme like
      every other surface: in light mode they use the neutral zinc
@@ -93,9 +114,9 @@
   --card-panel: var(--surface-alt);
   --card-border: var(--border);
   --card-text: var(--text);
-  --card-soft: #3f3f46;
+  --card-soft: #3c4043;
   --card-dim: var(--dim);
-  --card-chip-border: #d4d4d8;
+  --card-chip-border: #d9d9d9;
   --card-cream: #fbe7d2;
   --card-cream-ink: #221a12;
   --card-blue: var(--buy);
@@ -118,9 +139,9 @@
   --teal: #0e7569;
   --teal-solid: #14b8a6;
   /* Link blue for plain text links (the step cards' knowledge lines):
-     the app's blue #006fee in light mode, a brighter tint of the same
-     blue in dark mode so link text stays readable on near-black. */
-  --link: #006fee;
+     design system primary #2370CD in light mode, its proposed dark
+     link tint #8AB9F5 in dark mode. */
+  --link: #2370cd;
   --teal-bg: #e6f7f4;
   /* Gold accent for the project page's tab bar (active tab marker
      only), borrowed from the reference layout as a small accent on
@@ -159,8 +180,22 @@
   --op-rejected-text: #c02b2c;
   --op-archived-text: #596468;
   /* Table row hover: a neutral zinc step away from the white cells. */
-  --hover: #ede9e1;
+  --hover: #f0f0f0;
   --radius: 10px;
+  /* Global spacing system (section 08): semantic scale on the 4px
+     base; intermediate 12/20/40px values remain available as
+     utilities. Contextual roles for shared patterns. */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
+  --spacing-3xl: 64px;
+  --spacing-card-padding: 24px;
+  --spacing-section-gap: 24px;
+  --spacing-page-padding: 32px;
+  --spacing-form-gap: 16px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-alt);
   --space-muted: var(--dim);
@@ -176,17 +211,19 @@
 
 @supports (color: light-dark(white, black)) {
   :root {
-    --bg: light-dark(#f5f3ef, #09090b);
-    --surface: light-dark(#ffffff, #18181b);
-    --surface-alt: light-dark(#faf8f4, #27272a);
-    --text: light-dark(#18181b, #fafafa);
-    --dim: light-dark(#52525b, #a1a1aa);
-    --border: light-dark(#e8e3da, #27272a);
-    --sidebar-bg: light-dark(#fbfaf7, #101012);
-    --hero-bg: light-dark(#edf2fd, #121a2c);
-    --hero-border: light-dark(#dbe5fa, #22335c);
-    --accent: light-dark(#18181b, #fafafa);
-    --accent-ink: light-dark(#ffffff, #09090b);
+    --bg: light-dark(#fafafa, #151719);
+    --surface: light-dark(#ffffff, #1e2023);
+    --surface-alt: light-dark(#f5f5f5, #26292d);
+    --text: light-dark(#151719, #fafafa);
+    --dim: light-dark(#5f6368, #a3a8ad);
+    --border: light-dark(#e5e5e5, #2e3136);
+    --sidebar-bg: light-dark(#ffffff, #191b1e);
+    --hero-bg: light-dark(#eaf1fb, #1b2d44);
+    --hero-border: light-dark(#d3e2f5, #2c4a73);
+    --accent: #2370cd;
+    --accent-ink: #fafafa;
+    --accent-bg: light-dark(#e8f0fb, #1b2c42);
+    --accent-text: light-dark(#1d62b4, #8ab9f5);
     --buy: light-dark(#0057c2, #5ea9ff);
     --buy-bg: light-dark(#e8f2fe, #0d2c52);
     --buy-border: light-dark(#b3d4fc, #17548f);
@@ -197,9 +234,15 @@
     --warning: light-dark(#9e5500, #ff9f43);
     --warning-bg: light-dark(#fff5ec, #462e17);
     --warning-border: light-dark(#ffddbd, #774c23);
-    --danger: light-dark(#b92a2c, #ee5253);
-    --danger-bg: light-dark(#fef1f1, #371818);
-    --danger-border: light-dark(#facbcb, #7a2b2c);
+    --danger: light-dark(#b4232b, #fda4af);
+    --danger-bg: light-dark(#feebec, #471f26);
+    --danger-border: light-dark(#f5c6cb, #7a3540);
+    --info: light-dark(#0b5faf, #93c5fd);
+    --info-bg: light-dark(#e6f4fe, #1b344e);
+    --highlight: light-dark(#6550b9, #c4b5fd);
+    --highlight-bg: light-dark(#f1e9fe, #36284f);
+    --neutral-badge: light-dark(#646464, #c7cbd1);
+    --neutral-badge-bg: light-dark(#f0f0f0, #30343a);
     --stage-idea-text: light-dark(#07748c, #0abde3);
     --stage-research-text: light-dark(#7d3c98, #a86cc4);
     --stage-planning-text: light-dark(#9e6300, #f39c12);
@@ -213,17 +256,17 @@
     --op-rejected-text: light-dark(#c02b2c, #e55353);
     --op-archived-text: light-dark(#596468, #8a959a);
     --teal: light-dark(#0e7569, #2dd4bf);
-    --link: light-dark(#006fee, #66aaff);
+    --link: light-dark(#2370cd, #8ab9f5);
     --teal-bg: light-dark(#e6f7f4, #0d2f2b);
     --gold: light-dark(#8a5f06, #e3b959);
-    --hover: light-dark(#ede9e1, #3f3f46);
-    --card-bg: light-dark(var(--surface), #16181d);
-    --card-panel: light-dark(var(--surface-alt), #20232b);
-    --card-border: light-dark(var(--border), #262a32);
+    --hover: light-dark(#f0f0f0, #2c2f33);
+    --card-bg: light-dark(var(--surface), #1e2023);
+    --card-panel: light-dark(var(--surface-alt), #26292d);
+    --card-border: light-dark(var(--border), #2e3136);
     --card-text: light-dark(var(--text), #f4f4f6);
-    --card-soft: light-dark(#3f3f46, #c9ccd4);
+    --card-soft: light-dark(#3c4043, #c9ccd4);
     --card-dim: light-dark(var(--dim), #9ba1ab);
-    --card-chip-border: light-dark(#d4d4d8, #555a64);
+    --card-chip-border: light-dark(#d9d9d9, #555a64);
     --card-blue: light-dark(var(--buy), #5ea9ff);
     --card-track: light-dark(var(--border), #33373f);
     --card-alert-bg: light-dark(var(--danger-bg), #3a1d1d);
@@ -242,17 +285,19 @@
 
 @supports not (color: light-dark(white, black)) {
   :root[data-theme="dark"] {
-    --bg: #09090b;
-    --surface: #18181b;
-    --surface-alt: #27272a;
+    --bg: #151719;
+    --surface: #1e2023;
+    --surface-alt: #26292d;
     --text: #fafafa;
-    --dim: #a1a1aa;
-    --border: #27272a;
-    --sidebar-bg: #101012;
-    --hero-bg: #121a2c;
-    --hero-border: #22335c;
-    --accent: #fafafa;
-    --accent-ink: #09090b;
+    --dim: #a3a8ad;
+    --border: #2e3136;
+    --sidebar-bg: #191b1e;
+    --hero-bg: #1b2d44;
+    --hero-border: #2c4a73;
+    --accent: #2370cd;
+    --accent-ink: #fafafa;
+    --accent-bg: #1b2c42;
+    --accent-text: #8ab9f5;
     --buy: #5ea9ff;
     --buy-bg: #0d2c52;
     --buy-border: #17548f;
@@ -263,9 +308,15 @@
     --warning: #ff9f43;
     --warning-bg: #462e17;
     --warning-border: #774c23;
-    --danger: #ee5253;
-    --danger-bg: #371818;
-    --danger-border: #7a2b2c;
+    --danger: #fda4af;
+    --danger-bg: #471f26;
+    --danger-border: #7a3540;
+    --info: #93c5fd;
+    --info-bg: #1b344e;
+    --highlight: #c4b5fd;
+    --highlight-bg: #36284f;
+    --neutral-badge: #c7cbd1;
+    --neutral-badge-bg: #30343a;
     --stage-idea-text: #0abde3;
     --stage-research-text: #a86cc4;
     --stage-planning-text: #f39c12;
@@ -279,13 +330,13 @@
     --op-rejected-text: #e55353;
     --op-archived-text: #8a959a;
     --teal: #2dd4bf;
-    --link: #66aaff;
+    --link: #8ab9f5;
     --teal-bg: #0d2f2b;
     --gold: #e3b959;
-    --hover: #3f3f46;
-    --card-bg: #16181d;
-    --card-panel: #20232b;
-    --card-border: #262a32;
+    --hover: #2c2f33;
+    --card-bg: #1e2023;
+    --card-panel: #26292d;
+    --card-border: #2e3136;
     --card-text: #f4f4f6;
     --card-soft: #c9ccd4;
     --card-dim: #9ba1ab;
@@ -504,6 +555,17 @@ dialog::backdrop {
   .font-display {
     font-family: var(--font-display);
   }
+  /* Type roles (design system section 06.3): one concrete size and
+     weight per role, on the Tailwind scale. */
+  .type-caption { font-size: 12px; line-height: 16px; font-weight: 400; }
+  .type-label { font-size: 14px; line-height: 20px; font-weight: 500; }
+  .type-work { font-size: 14px; line-height: 20px; font-weight: 400; }
+  .type-body { font-size: 16px; line-height: 24px; font-weight: 400; }
+  .type-subheading { font-size: 18px; line-height: 28px; font-weight: 600; }
+  .type-heading { font-size: 20px; line-height: 28px; font-weight: 600; }
+  .type-title { font-size: 24px; line-height: 32px; font-weight: 600; }
+  .type-highlight { font-size: 30px; line-height: 36px; font-weight: 600; }
+  .type-display { font-size: 36px; line-height: 40px; font-weight: 600; }
   .tnum {
     font-variant-numeric: tabular-nums;
   }
