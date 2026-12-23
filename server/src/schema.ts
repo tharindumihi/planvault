@@ -159,6 +159,20 @@ export const decisions = sqliteTable("decisions", {
   createdAt: ts(),
 });
 
+// features        - what the finished project will have, todo-style:
+//                   one line each, ticked done when complete. Separate
+//                   from stage checklists (the work path).
+export const features = sqliteTable("features", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  projectId: integer("project_id")
+    .notNull()
+    .references(() => projects.id),
+  title: text("title").notNull(),
+  done: integer("done").notNull().default(0),
+  position: integer("position").notNull().default(0),
+  createdAt: ts(),
+});
+
 export const kbEntries = sqliteTable("kb_entries", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   title: text("title").notNull(),

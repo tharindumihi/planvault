@@ -89,6 +89,7 @@ Project fields:
     - "quantity" (number): how many. Default 1.
   - "checklist" (array of strings): the concrete steps of this stage, in order.
 - "decisions" (array of strings): decisions the user actually made in this conversation, one per string, in the user's own meaning. Do not include suggestions the user did not accept.
+- "features" (array of strings): what the finished project will have, one feature per string, todo-style. Only features actually discussed in this conversation.
 - "kbIds" (array of numbers): leave this out. It only links knowledge entries that already exist in my PlanVault, and you cannot know their ids.
 - "resources" (array): web resources discussed in this conversation to save on the project. Each entry has a "name", an "http://" or "https://" "url", and an optional "note". Never include local files or invent links.
 - "kb" (array): NEW knowledge-base entries to create and link to this project. Reusable knowledge from this conversation belongs here - rules, prices, how-to steps and reference facts that will matter again - rather than buried in "notes". Each entry is an object:
@@ -136,6 +137,7 @@ server schema, and all lengths below are maximums in characters.
 | `currentStageIndex` | number | none | - | 0-based index into `stages` marking the current stage. A stage whose own `status` is `"current"` also marks it. |
 | `stages` | array | `[]` | - | Stage objects, in plan order. See below. |
 | `decisions` | array of strings | `[]` | 1000 each | Decisions the user actually made. |
+| `features` | array of strings | `[]` | 300 each, 200 max | Feature titles for the project's Features list, in order, all starting not done. |
 | `kbIds` | array of numbers | `[]` | - | Ids of knowledge entries that already exist in this PlanVault, to link to the new project. Unknown ids are rejected with an error. |
 | `kb` | array | `[]` | - | New knowledge entries to create and link to the new project. See "Knowledge entries" below. Can be combined with `kbIds`. |
 

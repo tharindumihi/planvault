@@ -187,6 +187,12 @@ const decisionOut = z.object({
   createdAt: z.string(),
 });
 
+const featureOut = z.object({
+  id: z.number(),
+  title: z.string(),
+  done: z.boolean(),
+});
+
 const kbSummary = z.object({
   id: z.number(),
   title: z.string(),
@@ -650,6 +656,7 @@ export const Actions = {
       }),
       stages: z.array(stageOut),
       decisions: z.array(decisionOut),
+      features: z.array(featureOut),
       linkedKb: z.array(z.object({ id: z.number(), title: z.string() })),
       flows: z.array(flowOut),
     }),
@@ -681,6 +688,11 @@ export const Actions = {
         .from(schema.decisions)
         .where(eq(schema.decisions.projectId, args.id))
         .orderBy(asc(schema.decisions.id));
+      const featureRows = await db
+        .select()
+        .from(schema.features)
+        .where(eq(schema.features.projectId, args.id))
+        .orderBy(asc(schema.features.position), asc(schema.features.id));
       const linkRows = await db
         .select()
         .from(schema.kbProjectLinks)
@@ -811,6 +823,11 @@ export const Actions = {
           text: d.text,
           replacedBy: d.replacedBy,
           createdAt: d.createdAt.toISOString(),
+        })),
+        features: featureRows.map((f) => ({
+          id: f.id,
+          title: f.title,
+          done: f.done === 1,
         })),
         linkedKb: kbRows,
         flows: await loadProjectFlows(db, args.id),
@@ -1016,6 +1033,9 @@ export const Actions = {
       }
       statements.push(
         db.delete(schema.decisions).where(eq(schema.decisions.projectId, args.id)),
+      );
+      statements.push(
+        db.delete(schema.features).where(eq(schema.features.projectId, args.id)),
       );
       statements.push(
         db
@@ -1624,6 +1644,71 @@ export const Actions = {
     },
   }),
 
+  createFeature: defineAction({
+    description:
+      "Adds one feature to a project's Features list (todo-style: what the finished project will have, ticked done when complete).",
+    request: z.object({
+      projectId: z.number().int().positive(),
+      title: z.string().trim().min(1).max(300),
+    }),
+    response: idResponse,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const existing = await db
+        .select({ position: schema.features.position })
+        .from(schema.features)
+        .where(eq(schema.features.projectId, args.projectId));
+      const nextPosition = existing.length
+        ? Math.max(...existing.map((f) => f.position)) + 1
+        : 0;
+      const result = await db
+        .insert(schema.features)
+        .values({ projectId: args.projectId, title: args.title, position: nextPosition })
+        .returning({ id: schema.features.id });
+      const inserted = result[0];
+      if (!inserted) throw new Error("Could not add the feature.");
+      ctx.invalidateQueries();
+      return { id: inserted.id };
+    },
+  }),
+
+  updateFeature: defineAction({
+    description:
+      "Renames a feature or ticks it done / not done on the project's Features list.",
+    request: z.object({
+      id: z.number().int().positive(),
+      title: z.string().trim().min(1).max(300).optional(),
+      done: z.boolean().optional(),
+    }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      const fields: { title?: string; done?: number } = {};
+      if (args.title !== undefined) fields.title = args.title;
+      if (args.done !== undefined) fields.done = args.done ? 1 : 0;
+      if (Object.keys(fields).length) {
+        await db
+          .update(schema.features)
+          .set(fields)
+          .where(eq(schema.features.id, args.id));
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  deleteFeature: defineAction({
+    description: "Deletes one feature from a project's Features list.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: okResponse,
+    async handler(ctx, args): Promise<z.infer<typeof okResponse>> {
+      const db = ctx.db<typeof schema>();
+      await db.delete(schema.features).where(eq(schema.features.id, args.id));
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
   listKb: defineAction({
     description:
       "Lists all knowledge-base entries with the ids of the projects each is linked to.",
@@ -2197,6 +2282,9 @@ export const Actions = {
         )
         .default([]),
       decisions: z.array(z.string().trim().min(1).max(1000)).default([]),
+      // Feature titles for the project's Features list (todo-style,
+      // all start not done, in array order).
+      features: z.array(z.string().trim().min(1).max(300)).max(200).default([]),
       kbIds: z.array(z.number().int().positive()).default([]),
       // New knowledge-base entries to create with this import. Each one is
       // linked to the new project, and `stageIndexes` additionally puts it
@@ -2398,6 +2486,11 @@ export const Actions = {
       for (const text of args.decisions) {
         tail.push(db.insert(schema.decisions).values({ projectId: project.id, text }));
       }
+      args.features.forEach((title, index) => {
+        tail.push(
+          db.insert(schema.features).values({ projectId: project.id, title, position: index }),
+        );
+      });
       for (const kbId of args.kbIds) {
         tail.push(
           db.insert(schema.kbProjectLinks).values({ kbId, projectId: project.id }),

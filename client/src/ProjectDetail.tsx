@@ -49,8 +49,8 @@ type Stage = Detail["stages"][number];
 type Equipment = Stage["equipment"][number];
 type KbEntryFull = ApiResponse<typeof api, "listKb">["entries"][number];
 
-export type DetailTab = "overview" | "stages" | "flows" | "knowledge" | "calls" | "resources";
-const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "flows", "knowledge", "calls", "resources"];
+export type DetailTab = "overview" | "stages" | "features" | "flows" | "knowledge" | "calls" | "resources";
+const DETAIL_TAB_KEYS: DetailTab[] = ["overview", "stages", "features", "flows", "knowledge", "calls", "resources"];
 
 /** First plain prose line of a KB body - the gist shown on a collapsed
  *  entry card in the Knowledge tab when the entry has no KEY POINTS. */
@@ -880,7 +880,7 @@ function buildGovernanceCopyText(
     every stage with its checklist and bucketed equipment, decisions,
     linked knowledge, flows and notes. Hyphen separators only. */
 function buildCopyText(data: Detail): string {
-  const { project, stages, decisions, linkedKb, flows } = data;
+  const { project, stages, decisions, features, linkedKb, flows } = data;
   const lines: string[] = [];
   const section = (title: string, body: string) => {
     if (body.trim()) lines.push("", title, body.trim());
@@ -946,6 +946,11 @@ function buildCopyText(data: Detail): string {
     for (const d of decisions) {
       lines.push(d.replacedBy ? `- ${d.text} (later replaced by: ${d.replacedBy})` : `- ${d.text}`);
     }
+  }
+
+  if (features.length) {
+    lines.push("", `FEATURES (${features.filter((f) => f.done).length}/${features.length} done)`);
+    for (const f of features) lines.push(`- [${f.done ? "x" : " "}] ${f.title}`);
   }
 
   if (linkedKb.length) {
@@ -1286,6 +1291,10 @@ export function ProjectDetail({
   const [nextDraft, setNextDraft] = useState("");
   const [editingBlocked, setEditingBlocked] = useState(false);
   const [blockedDraft, setBlockedDraft] = useState("");
+  const [featureDraft, setFeatureDraft] = useState("");
+  const [featureError, setFeatureError] = useState<string | null>(null);
+  const [editingFeatureId, setEditingFeatureId] = useState<number | null>(null);
+  const [featureEditDraft, setFeatureEditDraft] = useState("");
   const [decisionDraft, setDecisionDraft] = useState("");
   const [decisionError, setDecisionError] = useState<string | null>(null);
   const [replaceFor, setReplaceFor] = useState<number | null>(null);
@@ -1578,6 +1587,28 @@ export function ProjectDetail({
     onSuccess: invalidate,
     onError: (e) => setActionError(errMsg(e)),
   });
+  const addFeature = useMutation({
+    mutationFn: (title: string) => api.createFeature({ projectId, title }),
+    onSuccess: () => {
+      invalidate();
+      setFeatureDraft("");
+      setFeatureError(null);
+    },
+    onError: (e) => setFeatureError(errMsg(e)),
+  });
+  const updateFeature = useMutation({
+    mutationFn: (args: Parameters<typeof api.updateFeature>[0]) => api.updateFeature(args),
+    onSuccess: () => {
+      invalidate();
+      setEditingFeatureId(null);
+    },
+    onError: (e) => setActionError(errMsg(e)),
+  });
+  const deleteFeature = useMutation({
+    mutationFn: (id: number) => api.deleteFeature({ id }),
+    onSuccess: invalidate,
+    onError: (e) => setActionError(errMsg(e)),
+  });
   const deleteKb = useMutation({
     mutationFn: (id: number) => api.deleteKb({ id }),
     onSuccess: invalidate,
@@ -1608,7 +1639,8 @@ export function ProjectDetail({
     );
   }
 
-  const { project, stages, decisions, linkedKb, flows } = detail.data;
+  const { project, stages, decisions, features, linkedKb, flows } = detail.data;
+  const featuresDone = features.filter((f) => f.done).length;
   const notesValue = notesDraft ?? project.notes;
   // This project's knowledge entries in full (listKb order is by
   // title), for the Knowledge tab.
@@ -1901,6 +1933,12 @@ export function ProjectDetail({
             {
               key: "stages",
               label: stages.length ? `Stages (${stages.length})` : "Stages",
+            },
+            {
+              key: "features",
+              label: features.length
+                ? `Features (${featuresDone}/${features.length})`
+                : "Features",
             },
             {
               key: "flows",
@@ -3340,6 +3378,146 @@ export function ProjectDetail({
         </>
       )}
 
+        </div>
+      )}
+
+      {tab === "features" && (
+        <div role="tabpanel" aria-labelledby={`project-${projectId}-features-tab`} tabIndex={0}>
+          <SectionTitle
+            right={
+              features.length ? (
+                <span className="tnum text-sm font-semibold text-[var(--dim)]">
+                  {featuresDone}/{features.length} done
+                </span>
+              ) : undefined
+            }
+          >
+            Features
+          </SectionTitle>
+          <p className="text-sm text-[var(--dim)]">
+            What the finished project will have, one feature per line. Tick a
+            feature when it is complete.
+          </p>
+          {features.length > 0 && (
+            <div className="mt-4 max-w-md">
+              <ProgressBar percent={Math.round((featuresDone / features.length) * 100)} />
+            </div>
+          )}
+          <form
+            className="mt-4 flex max-w-2xl gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const title = featureDraft.trim();
+              if (!title) {
+                setFeatureError("Write the feature first.");
+                return;
+              }
+              addFeature.mutate(title);
+            }}
+          >
+            <input
+              className={inputCls}
+              value={featureDraft}
+              maxLength={300}
+              placeholder="Add a feature, for example: Offline mode"
+              aria-label="New feature title"
+              onChange={(event) => {
+                setFeatureDraft(event.target.value);
+                setFeatureError(null);
+              }}
+            />
+            <button type="submit" className={`${primaryBtn} shrink-0`} disabled={addFeature.isPending}>
+              <Plus size={16} aria-hidden="true" /> Add feature
+            </button>
+          </form>
+          {featureError && (
+            <p className="mt-2 text-sm font-medium text-[var(--danger)]" role="alert">
+              {featureError}
+            </p>
+          )}
+          {features.length === 0 ? (
+            <p className="mt-6 text-sm text-[var(--dim)]">
+              No features yet. Add the first one above.
+            </p>
+          ) : (
+            <ul className="mt-4 max-w-2xl divide-y divide-[var(--border)] rounded-[14px] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--card-shadow)]">
+              {features.map((feature) => (
+                <li key={feature.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={feature.done}
+                    aria-label={`Mark feature ${feature.done ? "not done" : "done"}: ${feature.title}`}
+                    className={`hq-inline flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                      feature.done
+                        ? "border-[var(--success-solid)] bg-[var(--success-solid)] text-[var(--success-solid-ink)]"
+                        : "border-[var(--card-chip-border)] bg-[var(--surface)] text-transparent hover:border-[var(--success-solid)]"
+                    }`}
+                    onClick={() => updateFeature.mutate({ id: feature.id, done: !feature.done })}
+                  >
+                    <Check size={15} strokeWidth={3} aria-hidden="true" />
+                  </button>
+                  {editingFeatureId === feature.id ? (
+                    <form
+                      className="flex min-w-0 flex-1 gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const title = featureEditDraft.trim();
+                        if (title) updateFeature.mutate({ id: feature.id, title });
+                      }}
+                    >
+                      <input
+                        className={inputCls}
+                        value={featureEditDraft}
+                        maxLength={300}
+                        autoFocus
+                        aria-label="Feature title"
+                        onChange={(event) => setFeatureEditDraft(event.target.value)}
+                      />
+                      <button type="submit" className={`${smallGhostBtn} shrink-0`}>
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        className={`${smallGhostBtn} shrink-0`}
+                        onClick={() => setEditingFeatureId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span
+                        className={`min-w-0 flex-1 text-sm ${
+                          feature.done
+                            ? "text-[var(--dim)] line-through"
+                            : "font-medium text-[var(--text)]"
+                        }`}
+                      >
+                        {feature.title}
+                      </span>
+                      <button
+                        type="button"
+                        className={compactIconBtn}
+                        aria-label={`Rename feature: ${feature.title}`}
+                        onClick={() => {
+                          setEditingFeatureId(feature.id);
+                          setFeatureEditDraft(feature.title);
+                        }}
+                      >
+                        <Pencil size={13} aria-hidden="true" />
+                      </button>
+                      <ConfirmDelete
+                        label="Delete"
+                        pending={deleteFeature.isPending}
+                        onConfirm={() => deleteFeature.mutate(feature.id)}
+                      />
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
