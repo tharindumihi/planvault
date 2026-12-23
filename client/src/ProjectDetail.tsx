@@ -2441,14 +2441,17 @@ export function ProjectDetail({
                     <div
                       key={`crit-${idx}`}
                       className="rounded-md border p-3"
-                      style={{ backgroundColor: "#4a1518", borderColor: "#7a2b2c" }}
+                      style={{
+                        backgroundColor: "color-mix(in srgb, #ee5253 12%, var(--card-bg))",
+                        borderColor: "color-mix(in srgb, #ee5253 50%, var(--card-bg))",
+                      }}
                     >
                       {editing ? (
                         renderEditor()
                       ) : (
                         <>
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-bold uppercase tracking-wide" style={{ color: "#ff8589" }}>
+                            <p className="text-xs font-bold uppercase tracking-wide text-[var(--danger)]">
                               Critical quirk
                             </p>
                             {renderButtons("quirk", idx, line)}
