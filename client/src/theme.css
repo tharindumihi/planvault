@@ -40,12 +40,18 @@
    buttons). */
 :root {
   color-scheme: light dark;
-  --bg: #ffffff;
+  /* Redesign shell (2026-12-23): a warm off-white canvas with white
+     cards on top, instead of white-on-white. Semantic colours below
+     are untouched - they stay the meaning layer on the calmer base. */
+  --bg: #f5f3ef;
   --surface: #ffffff;
-  --surface-alt: #f4f4f5;
+  --surface-alt: #faf8f4;
   --text: #18181b;
   --dim: #52525b;
-  --border: #e4e4e7;
+  --border: #e8e3da;
+  --sidebar-bg: #fbfaf7;
+  --hero-bg: #edf2fd;
+  --hero-border: #dbe5fa;
   --accent: #18181b;
   --accent-ink: #ffffff;
   /* Status colours: blue (buy now - an action colour, not a health
@@ -153,7 +159,7 @@
   --op-rejected-text: #c02b2c;
   --op-archived-text: #596468;
   /* Table row hover: a neutral zinc step away from the white cells. */
-  --hover: #e4e4e7;
+  --hover: #ede9e1;
   --radius: 10px;
   --space-surface: var(--surface);
   --space-surface-alt: var(--surface-alt);
@@ -170,12 +176,15 @@
 
 @supports (color: light-dark(white, black)) {
   :root {
-    --bg: light-dark(#ffffff, #09090b);
+    --bg: light-dark(#f5f3ef, #09090b);
     --surface: light-dark(#ffffff, #18181b);
-    --surface-alt: light-dark(#f4f4f5, #27272a);
+    --surface-alt: light-dark(#faf8f4, #27272a);
     --text: light-dark(#18181b, #fafafa);
     --dim: light-dark(#52525b, #a1a1aa);
-    --border: light-dark(#e4e4e7, #27272a);
+    --border: light-dark(#e8e3da, #27272a);
+    --sidebar-bg: light-dark(#fbfaf7, #101012);
+    --hero-bg: light-dark(#edf2fd, #121a2c);
+    --hero-border: light-dark(#dbe5fa, #22335c);
     --accent: light-dark(#18181b, #fafafa);
     --accent-ink: light-dark(#ffffff, #09090b);
     --buy: light-dark(#0057c2, #5ea9ff);
@@ -207,7 +216,7 @@
     --link: light-dark(#006fee, #66aaff);
     --teal-bg: light-dark(#e6f7f4, #0d2f2b);
     --gold: light-dark(#8a5f06, #e3b959);
-    --hover: light-dark(#e4e4e7, #3f3f46);
+    --hover: light-dark(#ede9e1, #3f3f46);
     --card-bg: light-dark(var(--surface), #16181d);
     --card-panel: light-dark(var(--surface-alt), #20232b);
     --card-border: light-dark(var(--border), #262a32);
@@ -239,6 +248,9 @@
     --text: #fafafa;
     --dim: #a1a1aa;
     --border: #27272a;
+    --sidebar-bg: #101012;
+    --hero-bg: #121a2c;
+    --hero-border: #22335c;
     --accent: #fafafa;
     --accent-ink: #09090b;
     --buy: #5ea9ff;

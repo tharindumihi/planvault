@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Table } from "@heroui/react";
-import { ArrowRight, ChevronDown, ChevronRight, ExternalLink, Flame, Moon, Pause, Sun, TriangleAlert, Users } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronDown, ChevronRight, ExternalLink, Flame, Import, LayoutGrid, ListChecks, Moon, Pause, Pin, Plus, Search, Settings, ShoppingCart, Sun, Table2, TriangleAlert, Users } from "lucide-react";
 import { SafeAreaTopScrim } from "@hatch/space-sdk/client";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
@@ -48,6 +48,42 @@ export function App() {
   }, []);
   const [kbFocus, setKbFocus] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Pinned projects: a favourites shelf kept on this device (no server
+  // state in Phase 1 of the redesign). Ids only; names and colours
+  // resolve from the overview data.
+  const [pinnedIds, setPinnedIds] = useState<number[]>(() => {
+    try {
+      const raw = window.localStorage.getItem("planvault-pinned");
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((v): v is number => typeof v === "number") : [];
+    } catch {
+      return [];
+    }
+  });
+  const togglePin = (id: number) => {
+    setPinnedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id];
+      try {
+        window.localStorage.setItem("planvault-pinned", JSON.stringify(next));
+      } catch {
+        // The in-memory shelf still applies when storage is unavailable.
+      }
+      return next;
+    });
+  };
+  // Ctrl+K / Cmd+K focuses the global search from anywhere.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [opStatusFilter, setOpStatusFilter] = useState("");
@@ -162,9 +198,11 @@ export function App() {
   });
 
   const openProject = (id: number) => {
+    setQuery("");
     navigate({ section: "projects", projectId: id, detailTab: "overview" });
   };
   const openKb = (id: number) => {
+    setQuery("");
     setKbFocus(id);
     navigate({ section: "kb", projectId: null, detailTab: "overview" });
   };
@@ -196,7 +234,48 @@ export function App() {
   const overdueCount = projects.filter(
     (p) => p.targetDate && isOverdue(p.targetDate) && !isClosedProject(p),
   ).length;
+  const dueSoonCount = projects.filter((p) => {
+    if (!p.targetDate || isClosedProject(p)) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const due = new Date(`${p.targetDate}T00:00:00`);
+    if (Number.isNaN(due.getTime())) return false;
+    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
+    return days >= 0 && days <= 30;
+  }).length;
+  const stagesDoneTotal = projects.reduce((sum, p) => sum + p.stagesDone, 0);
+  const stageTotal = projects.reduce((sum, p) => sum + p.stageCount, 0);
 
+  const sectionLabel: Record<Tab, string> = {
+    projects: "Projects",
+    actions: "Actions",
+    buy: "Buy list",
+    kb: "Knowledge",
+    manage: "Manage",
+    import: "Import",
+    settings: "Settings",
+  };
+  const buyItemCount = projects.reduce((sum, p) => sum + p.buyNowCount, 0);
+  const pinnedProjects = pinnedIds
+    .map((id) => projects.find((p) => p.id === id))
+    .filter((p): p is ProjectSummary => p != null);
+  const goSection = (t: Tab) => {
+    setQuery("");
+    navigate({ section: t, projectId: null, detailTab: "overview" });
+  };
+  const navItems: { tab: Tab; label: string; icon: typeof LayoutGrid; count?: number }[] = [
+    { tab: "projects", label: "Projects", icon: LayoutGrid, count: projects.length },
+    { tab: "actions", label: "Actions", icon: ListChecks, count: blockedCount + overdueCount },
+    { tab: "buy", label: "Buy list", icon: ShoppingCart, count: buyItemCount },
+    { tab: "kb", label: "Knowledge", icon: BookOpen, count: overview.data?.kbCount },
+    { tab: "manage", label: "Manage", icon: Table2 },
+    { tab: "import", label: "Import", icon: Import },
+    { tab: "settings", label: "Settings", icon: Settings },
+  ];
+  const openProjectName =
+    projectId !== null ? projectOptions.find((p) => p.id === projectId)?.name : undefined;
+
+  // Mobile section pills (the sidebar carries navigation on desktop).
   const tabBtn = (t: Tab, label: string) => (
     <button
       key={t}
@@ -207,16 +286,14 @@ export function App() {
           ? "bg-[var(--text)] text-[var(--bg)]"
           : "text-[var(--dim)]"
       }`}
-      onClick={() => {
-        navigate({ section: t, projectId: null, detailTab: "overview" });
-      }}
+      onClick={() => goSection(t)}
     >
       {label}
     </button>
   );
 
   return (
-    <div className="min-h-screen bg-[var(--bg)]">
+    <div className="min-h-screen bg-[var(--bg)] lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <a
         href="#main-content"
@@ -224,49 +301,187 @@ export function App() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 mx-auto w-[calc(100%_-_2rem)] bg-[var(--bg)] sm:w-[calc(100%_-_3rem)] lg:w-[calc(100%_-_4rem)]">
-        {/* Tab bar: STICKY at the top so Projects / Actions / Buy list /
-            Knowledge stay reachable while scrolling. The search bar sits
-            BELOW it in normal flow and scrolls away with the page. */}
-        <nav
-          aria-label="Sections"
-          className="bg-[var(--bg)] pt-[max(0.5rem,env(safe-area-inset-top))] pb-1.5"
+
+      {/* Sidebar (desktop): identity, sections with counts, pinned
+          projects, and the footer facts. On narrow screens the pill
+          bar under the top bar carries navigation instead. */}
+      <aside className="sticky top-0 hidden h-screen flex-col overflow-y-auto border-r border-[var(--border)] bg-[var(--sidebar-bg)] px-4 pb-5 pt-[max(1.25rem,env(safe-area-inset-top))] lg:flex">
+        <button
+          type="button"
+          className="flex items-center gap-2.5 px-1 text-left"
+          onClick={() => goSection("projects")}
+          aria-label="PlanVault home"
         >
-          <div className="flex flex-wrap gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0.5 sm:flex-nowrap sm:rounded-full">
-            {tabBtn("projects", "Projects")}
-            {tabBtn("actions", "Actions")}
-            {tabBtn("buy", "Buy list")}
-            {tabBtn("kb", "Knowledge")}
-            {tabBtn("manage", "Manage")}
-            {tabBtn("import", "Import")}
-            {tabBtn("settings", "Settings")}
+          <img src="/favicon.svg" alt="" width={30} height={30} className="h-[30px] w-[30px] shrink-0 rounded-lg" />
+          <span className="font-display text-lg font-extrabold tracking-tight text-[var(--text)]">
+            PlanVault
+          </span>
+          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--dim)]">
+            v{APP_VERSION}
+          </span>
+        </button>
+
+        <p className="mb-1.5 mt-7 px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">
+          Workspace
+        </p>
+        <nav aria-label="Sections" className="space-y-0.5">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.tab;
+            return (
+              <button
+                key={item.tab}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors ${
+                  active
+                    ? "bg-[var(--buy-bg)] font-bold text-[var(--buy)]"
+                    : "font-medium text-[var(--dim)] hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+                }`}
+                onClick={() => goSection(item.tab)}
+              >
+                <Icon size={17} aria-hidden="true" className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
+                {item.count != null && item.count > 0 && (
+                  <span className={`tnum shrink-0 text-xs ${active ? "text-[var(--buy)]" : "text-[var(--dim)]"}`}>
+                    {item.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <p className="mb-1.5 mt-7 px-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">
+          Pinned
+        </p>
+        {pinnedProjects.length === 0 ? (
+          <p className="px-2 text-xs leading-relaxed text-[var(--dim)]">
+            Pin a project from its card and it stays here, one click away.
+          </p>
+        ) : (
+          <div className="space-y-0.5">
+            {pinnedProjects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm font-medium text-[var(--dim)] transition-colors hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+                onClick={() => openProject(p.id)}
+              >
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: (DEV_STAGE_META[p.status] ?? DEV_STAGE_META.idea!).hex }}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 truncate text-left">{p.name}</span>
+                <span className="tnum shrink-0 text-xs">{p.progressPercent}%</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-auto pt-8">
+          <button
+            type="button"
+            aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-medium text-[var(--dim)] transition-colors hover:bg-[var(--surface-alt)] hover:text-[var(--text)]"
+            onClick={toggleTheme}
+          >
+            {dark ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+            {dark ? "Light mode" : "Dark mode"}
+          </button>
+          <nav aria-label="Project links" className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-2.5 text-xs text-[var(--dim)]">
+            <a className="underline-offset-2 hover:text-[var(--text)] hover:underline" href="https://github.com/tharindumihi/planvault" target="_blank" rel="noreferrer">
+              GitHub
+            </a>
+            <a className="underline-offset-2 hover:text-[var(--text)] hover:underline" href="https://github.com/tharindumihi/planvault/blob/main/docs/IMPORT.md" target="_blank" rel="noreferrer">
+              Import guide
+            </a>
+            <a className="underline-offset-2 hover:text-[var(--text)] hover:underline" href="https://github.com/tharindumihi/planvault/blob/main/docs/MCP.md" target="_blank" rel="noreferrer">
+              MCP guide
+            </a>
+          </nav>
+          <p className="mt-2 px-2.5 text-xs text-[var(--dim)]">Data stays on this device</p>
+        </div>
+      </aside>
+
+      <div className="min-w-0">
+        {/* Top bar: breadcrumb, global search, Add project. Sticky, so
+            search and the primary action stay reachable while scrolling. */}
+        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] backdrop-blur">
+          <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 lg:px-10">
+            <span className="flex shrink-0 items-center gap-2 lg:hidden">
+              <img src="/favicon.svg" alt="" width={26} height={26} className="h-[26px] w-[26px] rounded-md" />
+              <span className="hidden font-display text-base font-extrabold tracking-tight text-[var(--text)] sm:inline">
+                PlanVault
+              </span>
+            </span>
+            <nav aria-label="Breadcrumb" className="hidden min-w-0 shrink items-center gap-1.5 text-sm lg:flex">
+              <span className="font-medium text-[var(--dim)]">PlanVault</span>
+              <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+              <button
+                type="button"
+                className="shrink-0 font-semibold text-[var(--text)] hover:underline"
+                onClick={() => goSection(tab)}
+              >
+                {sectionLabel[tab]}
+              </button>
+              {openProjectName && (
+                <>
+                  <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-[var(--dim)]" />
+                  <span className="min-w-0 truncate font-semibold text-[var(--text)]">{openProjectName}</span>
+                </>
+              )}
+            </nav>
+            <search aria-label="Search projects" className="relative mx-auto w-full min-w-0 max-w-xl flex-1">
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+              <input
+                ref={searchInputRef}
+                className="w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2 pl-10 pr-14 text-sm text-[var(--text)] shadow-sm outline-none transition placeholder:text-[var(--dim)] focus:border-[var(--buy-solid)] focus:ring-2 focus:ring-[var(--buy-bg)]"
+                type="search"
+                {...FIELDS.search.query}
+                aria-label="Search projects, stages, equipment and knowledge"
+                placeholder="Search everything - a project, a stage, a piece of gear…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-[var(--border)] bg-[var(--surface-alt)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--dim)] sm:block">
+                Ctrl K
+              </kbd>
+            </search>
             <button
               type="button"
               aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
               title={dark ? "Switch to light mode" : "Switch to dark mode"}
-              className="hq-compact flex basis-[calc(25%-0.25rem)] grow shrink-0 items-center justify-center rounded-full px-2 py-1 text-[var(--dim)] sm:basis-auto sm:px-3"
+              className="flex shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--dim)] lg:hidden"
               onClick={toggleTheme}
             >
               {dark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
+            <button
+              type="button"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--buy-solid)] px-3.5 py-2 text-sm font-bold text-white shadow-sm transition hover:brightness-110 sm:px-4"
+              onClick={() => setProjectForm(true)}
+            >
+              <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
+              <span className="hidden sm:inline">Add project</span>
+            </button>
           </div>
-        </nav>
-      </header>
-      <main id="main-content" tabIndex={-1} className="w-full overflow-x-clip px-4 pb-10 sm:px-6 lg:px-8">
-        {tab === "projects" && projectId === null && (
-          <search aria-label="Search projects">
-            <input
-              className={`${inputCls} mt-1.5`}
-              type="search"
-              {...FIELDS.search.query}
-              aria-label="Search projects, stages, equipment and knowledge"
-              placeholder="Search everything - a project, a stage, a piece of gear…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </search>
-        )}
+          {/* Mobile section pills */}
+          <nav aria-label="Sections" className="px-4 pb-2.5 sm:px-6 lg:hidden">
+            <div className="flex flex-wrap gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-0.5 sm:flex-nowrap sm:rounded-full">
+              {tabBtn("projects", "Projects")}
+              {tabBtn("actions", "Actions")}
+              {tabBtn("buy", "Buy list")}
+              {tabBtn("kb", "Knowledge")}
+              {tabBtn("manage", "Manage")}
+              {tabBtn("import", "Import")}
+              {tabBtn("settings", "Settings")}
+            </div>
+          </nav>
+        </header>
 
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1440px] overflow-x-clip px-4 pb-12 pt-4 sm:px-6 lg:px-10 lg:pt-6">
         {projectId !== null ? (
           <ProjectDetail
             projectId={projectId}
@@ -275,6 +490,14 @@ export function App() {
             onBack={() => navigate({ section: "projects", projectId: null, detailTab: "overview" })}
             onOpenKb={openKb}
             projects={projectOptions}
+          />
+        ) : searching ? (
+          <SearchResults
+            query={query.trim()}
+            loading={search.isPending}
+            data={search.data}
+            onOpenProject={openProject}
+            onOpenKb={openKb}
           />
         ) : tab === "kb" ? (
           <KbView projects={projectOptions} focusId={kbFocus} onOpenProject={openProject} />
@@ -740,54 +963,152 @@ export function App() {
           <ImportView onOpenProject={openProject} />
         ) : tab === "settings" ? (
           <SettingsView />
-        ) : searching ? (
-          <SearchResults
-            query={query.trim()}
-            loading={search.isPending}
-            data={search.data}
-            onOpenProject={openProject}
-            onOpenKb={openKb}
-          />
         ) : (
           <section>
-            <SectionTitle
-              level={1}
-              right={
-                <span className="flex flex-wrap items-center gap-2 sm:gap-3">
-                  <button type="button" className={ghostBtn} onClick={() => setProjectForm(true)}>
-                    + Add project
-                  </button>
-                  {/* Compact / List / Board toggle: a borderless
-                      segmented pill beside Add project - no outline line
-                      around it, no row of its own. Compact is the home
-                      default; List keeps the rich cards. */}
-                  <span className="flex gap-1" role="group" aria-label="Project view">
-                    {(["compact", "list", "board"] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={viewMode === m}
-                        className={`hq-compact rounded-full px-3.5 py-1 text-[13px] font-semibold whitespace-nowrap ${viewMode === m ? "bg-[var(--text)] text-[var(--bg)]" : "text-[var(--dim)]"}`}
-                        onClick={() => setViewMode(m)}
-                      >
-                        {m === "compact" ? "Compact" : m === "list" ? "List view" : "Board by stage"}
-                      </button>
-                    ))}
+            {/* Hero panel: title, view toggle, and the filter row -
+                the reference dashboard's header, in PlanVault terms. */}
+            <div className="relative overflow-hidden rounded-[24px] border border-[var(--hero-border)] bg-[var(--hero-bg)] px-5 py-5 sm:px-7 sm:py-6">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  backgroundImage:
+                    "radial-gradient(color-mix(in srgb, var(--buy-solid) 13%, transparent) 1px, transparent 1.4px)",
+                  backgroundSize: "18px 18px",
+                }}
+              />
+              <div className="relative">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h1 className="flex flex-wrap items-center gap-2.5 font-display text-[28px] font-extrabold leading-tight tracking-tight text-[var(--text)]">
+                      Your projects
+                      {overview.data && (
+                        <span className="rounded-full border border-[var(--buy-border)] bg-[var(--surface)] px-2.5 py-0.5 text-xs font-bold text-[var(--buy)]">
+                          {overview.data.activeCount} active
+                        </span>
+                      )}
+                    </h1>
+                    <p className="mt-1 text-sm text-[var(--dim)]">
+                      Stages, gear, decisions and knowledge - every project in one place.
+                    </p>
+                  </div>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-[13px] font-semibold text-[var(--text)] transition hover:bg-[var(--surface-alt)]"
+                      onClick={() => goSection("import")}
+                    >
+                      <Import size={14} aria-hidden="true" /> Import
+                    </button>
+                    <span
+                      className="flex gap-0.5 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5"
+                      role="group"
+                      aria-label="Project view"
+                    >
+                      {(["compact", "list", "board"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          aria-pressed={viewMode === m}
+                          className={`hq-compact rounded-full px-3 py-1 text-[13px] font-semibold whitespace-nowrap ${viewMode === m ? "bg-[var(--buy-bg)] text-[var(--buy)]" : "text-[var(--dim)] hover:text-[var(--text)]"}`}
+                          onClick={() => setViewMode(m)}
+                        >
+                          {m === "compact" ? "Compact" : m === "list" ? "List" : "Board"}
+                        </button>
+                      ))}
+                    </span>
                   </span>
-                </span>
-              }
-            >
-              Projects
-            </SectionTitle>
+                </div>
+                {overview.data && projects.length > 0 && (
+                  <div className="mt-5 flex flex-wrap items-center gap-2">
+                    <span className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by operational status">
+                      {(
+                        [
+                          ["", "All"],
+                          ["active", "Active"],
+                          ["on_hold", "On Hold"],
+                          ["dormant", "Dormant"],
+                          ["rejected", "Rejected"],
+                          ["archived", "Archived"],
+                        ] as const
+                      ).map(([value, label]) => {
+                        const count =
+                          value === ""
+                            ? projects.length
+                            : projects.filter((p) => p.operationalStatus === value).length;
+                        const selected = opStatusFilter === value;
+                        return (
+                          <button
+                            key={value || "all"}
+                            type="button"
+                            aria-pressed={selected}
+                            className={`hq-compact rounded-full border px-3 py-1 text-[13px] font-semibold transition ${
+                              selected
+                                ? "border-[var(--buy-border)] bg-[var(--buy-bg)] text-[var(--buy)]"
+                                : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--text)]"
+                            }`}
+                            onClick={() => setOpStatusFilter(value)}
+                          >
+                            {label} <span className="tnum font-bold">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </span>
+                    <span className="ml-auto flex flex-wrap items-center gap-2">
+                      <label className="sr-only" htmlFor="status-filter">Filter projects by development stage</label>
+                      <select
+                        id="status-filter"
+                        className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--text)]"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                      >
+                        <option value="">All stages</option>
+                        <option value="idea">Idea</option>
+                        <option value="research">Research</option>
+                        <option value="planning">Planning</option>
+                        <option value="building">Building</option>
+                        <option value="prototype">Prototype</option>
+                        <option value="operational">Operational</option>
+                        <option value="expansion">Expansion</option>
+                      </select>
+                      <label className="sr-only" htmlFor="category-filter">Filter projects by category</label>
+                      <select
+                        id="category-filter"
+                        className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--text)]"
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                      >
+                        <option value="">All categories</option>
+                        {categories.map((c) => (<option key={c} value={c}>{c}</option>))}
+                      </select>
+                      <label className="sr-only" htmlFor="sort-by">Sort projects</label>
+                      <select
+                        id="sort-by"
+                        className="rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-[13px] font-medium text-[var(--text)]"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                      >
+                        <option value="priority">Sort: Priority</option>
+                        <option value="progress">Sort: Progress</option>
+                        <option value="deadline">Sort: Deadline</option>
+                        <option value="updated">Sort: Recently updated</option>
+                        <option value="extracted">Sort: Recently extracted</option>
+                        <option value="name">Sort: Name</option>
+                      </select>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
 
-            {overview.isPending && <p className="text-sm text-[var(--dim)]">Loading…</p>}
+            {overview.isPending && <p className="mt-5 text-sm text-[var(--dim)]">Loading…</p>}
             {overview.error && (
-              <p className="text-sm font-semibold text-[var(--text)]">
+              <p className="mt-5 text-sm font-semibold text-[var(--text)]">
                 Couldn&apos;t load your projects. Pull to retry in a moment.
               </p>
             )}
             {overview.data && projects.length === 0 && (
-              <div className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-5 text-center">
+              <div className="mt-5 rounded-[18px] border border-dashed border-[var(--border)] bg-[var(--surface)] p-6 text-center">
                 <p className="font-display text-lg font-bold text-[var(--text)]">
                   No projects filed yet
                 </p>
@@ -807,81 +1128,102 @@ export function App() {
 
             {overview.data && projects.length > 0 && (
               <>
-                {/* At-a-glance dashboard */}
-                <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                    <p className="font-display text-3xl font-extrabold text-[var(--text)]">{overview.data.activeCount}</p>
-                    <p className="text-xs font-medium text-[var(--dim)]">Active projects</p>
-                  </div>
-                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                    <p className="font-display text-3xl font-extrabold text-[var(--text)]">{projects.length}</p>
-                    <p className="text-xs font-medium text-[var(--dim)]">Total projects · {overview.data.kbCount} knowledge</p>
-                  </div>
-                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                    <p className="tnum font-display text-xl font-extrabold text-[var(--text)]">{money(overview.data.totalSpent)}</p>
-                    <p className="text-xs font-medium text-[var(--dim)]">Spent so far{overview.data.totalBudget > 0 ? ` of ${money(overview.data.totalBudget)} budget` : ""}</p>
-                  </div>
-                  <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3">
-                    <p className="tnum font-display text-xl font-extrabold text-[var(--text)]">{money(overview.data.totalBuyNowRemaining)}</p>
-                    <p className="text-xs font-medium text-[var(--dim)]">Still to buy now</p>
+                {/* Stat cards */}
+                <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+                  <StatCard
+                    label="Active projects"
+                    value={String(overview.data.activeCount)}
+                    sub={`of ${projects.length} projects · ${overview.data.kbCount} knowledge entries`}
+                  />
+                  <StatCard
+                    label="Buy Now remaining"
+                    value={money(overview.data.totalBuyNowRemaining)}
+                    sub={`${buyItemCount} item${buyItemCount === 1 ? "" : "s"} · ${money(overview.data.totalSpent)} spent so far`}
+                  />
+                  <StatCard
+                    label="Due soon"
+                    value={String(dueSoonCount)}
+                    sub={
+                      overdueCount > 0
+                        ? `${overdueCount} past target date`
+                        : "targets inside 30 days"
+                    }
+                    danger={overdueCount > 0}
+                  />
+                  <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">
+                      Overall progress
+                    </p>
+                    <p className="tnum mt-1.5 font-display text-[28px] font-extrabold leading-none text-[var(--text)]">
+                      {stageTotal > 0 ? Math.round((stagesDoneTotal / stageTotal) * 100) : 0}%
+                    </p>
+                    <p className="mt-1.5 text-xs text-[var(--dim)]">
+                      {stagesDoneTotal} of {stageTotal} stages done
+                    </p>
+                    <span className="mt-2.5 block h-1.5 w-full overflow-hidden rounded-full bg-[var(--card-track)]" aria-hidden="true">
+                      <span
+                        className="block h-full rounded-full bg-[var(--success-solid)] transition-all"
+                        style={{ width: `${stageTotal > 0 ? Math.round((stagesDoneTotal / stageTotal) * 100) : 0}%` }}
+                      />
+                    </span>
                   </div>
                 </div>
                 {overview.data.totalBudget > 0 && (
-                  <div className="mb-4">
-                    <ProgressBar percent={overview.data.totalBudget > 0 ? Math.round((overview.data.totalSpent / overview.data.totalBudget) * 100) : 0} label="Overall budget used" />
+                  <div className="mt-3 rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
+                    <p className="tnum text-xs font-medium text-[var(--dim)]">
+                      Budget: {money(overview.data.totalSpent)} spent of {money(overview.data.totalBudget)}
+                    </p>
+                    <div className="mt-2">
+                      <ProgressBar percent={Math.round((overview.data.totalSpent / overview.data.totalBudget) * 100)} label="Overall budget used" />
+                    </div>
                   </div>
                 )}
                 {(blockedCount > 0 || overdueCount > 0) && (
                   <button
                     type="button"
-                    className="mb-4 block w-full rounded-[var(--radius)] border border-[var(--text)] bg-[var(--surface)] px-3 py-2.5 text-left text-sm font-semibold text-[var(--text)]"
-                    onClick={() => navigate({ section: "actions", projectId: null, detailTab: "overview" })}
+                    className="mt-3 flex w-full items-center gap-2.5 rounded-[18px] border border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 text-left text-sm font-semibold text-[var(--text)]"
+                    onClick={() => goSection("actions")}
                   >
-                    Needs attention:{" "}
-                    {blockedCount > 0 && <>{blockedCount} blocked</>}
-                    {blockedCount > 0 && overdueCount > 0 && " · "}
-                    {overdueCount > 0 && <>{overdueCount} past target date</>}
-                    {" "}- see Actions →
+                    <TriangleAlert size={16} aria-hidden="true" className="shrink-0 text-[var(--warning)]" />
+                    <span>
+                      Needs attention:{" "}
+                      {blockedCount > 0 && <>{blockedCount} blocked</>}
+                      {blockedCount > 0 && overdueCount > 0 && " · "}
+                      {overdueCount > 0 && <>{overdueCount} past target date</>}
+                      {" "}- see Actions →
+                    </span>
                   </button>
                 )}
-                {/* Filters + sort - one row: development stage,
-                    operational status, category, sort */}
-                <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <label className="sr-only" htmlFor="status-filter">Filter projects by development stage</label>
-                  <select id="status-filter" className={inputCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                    <option value="">All stages</option>
-                    <option value="idea">Idea</option>
-                    <option value="research">Research</option>
-                    <option value="planning">Planning</option>
-                    <option value="building">Building</option>
-                    <option value="prototype">Prototype</option>
-                    <option value="operational">Operational</option>
-                    <option value="expansion">Expansion</option>
-                  </select>
-                  <label className="sr-only" htmlFor="op-status-filter">Filter projects by operational status</label>
-                  <select id="op-status-filter" className={inputCls} value={opStatusFilter} onChange={(e) => setOpStatusFilter(e.target.value)}>
-                    <option value="">All operational</option>
-                    <option value="active">Active</option>
-                    <option value="on_hold">On Hold</option>
-                    <option value="dormant">Dormant</option>
-                    <option value="rejected">Rejected</option>
-                    <option value="archived">Archived</option>
-                  </select>
-                  <label className="sr-only" htmlFor="category-filter">Filter projects by category</label>
-                  <select id="category-filter" className={inputCls} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                    <option value="">All categories</option>
-                    {categories.map((c) => (<option key={c} value={c}>{c}</option>))}
-                  </select>
-                  <label className="sr-only" htmlFor="sort-by">Sort projects</label>
-                  <select id="sort-by" className={inputCls} value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
-                    <option value="priority">Sort: Priority</option>
-                    <option value="progress">Sort: Progress</option>
-                    <option value="deadline">Sort: Deadline</option>
-                    <option value="updated">Sort: Recently updated</option>
-                    <option value="extracted">Sort: Recently extracted</option>
-                    <option value="name">Sort: Name</option>
-                  </select>
-                </div>
+
+                {pinnedProjects.length > 0 && viewMode !== "board" && (
+                  <div className="mt-7">
+                    <h2 className="mb-3 flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-[var(--text)]">
+                      <Pin size={15} aria-hidden="true" className="text-[var(--buy)]" />
+                      Pinned
+                      <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-xs font-bold text-[var(--dim)]">
+                        {pinnedProjects.length}
+                      </span>
+                    </h2>
+                    <CompactProjectGrid
+                      projects={pinnedProjects}
+                      onOpenProject={openProject}
+                      pinnedIds={pinnedIds}
+                      onTogglePin={togglePin}
+                    />
+                  </div>
+                )}
+
+                <h2 className="mb-3 mt-7 flex items-center gap-2 font-display text-base font-extrabold tracking-tight text-[var(--text)]">
+                  All projects
+                  <span className="rounded-full bg-[var(--surface-alt)] px-2 py-0.5 text-xs font-bold text-[var(--dim)]">
+                    {displayedProjects.length}
+                  </span>
+                  {displayedProjects.length !== projects.length && (
+                    <span className="text-xs font-medium text-[var(--dim)]">
+                      of {projects.length} - filters on
+                    </span>
+                  )}
+                </h2>
                 {displayedProjects.length === 0 ? (
                   <p className="rounded-[var(--radius)] border border-dashed border-[var(--border)] p-4 text-sm text-[var(--dim)]">
                     No projects match these filters. Clear a filter to see more.
@@ -889,14 +1231,20 @@ export function App() {
                 ) : viewMode === "board" ? (
                   <BoardView projects={displayedProjects} onOpenProject={openProject} />
                 ) : viewMode === "compact" ? (
-                  <CompactProjectGrid projects={displayedProjects} onOpenProject={openProject} />
+                  <CompactProjectGrid
+                    projects={displayedProjects}
+                    onOpenProject={openProject}
+                    pinnedIds={pinnedIds}
+                    onTogglePin={togglePin}
+                  />
                 ) : (
                 <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {displayedProjects.map((p) => (
                     <article
                       key={p.id}
-                      className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
+                      className="relative flex flex-col rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
                     >
+                      <PinBadge name={p.name} pinned={pinnedIds.includes(p.id)} onToggle={() => togglePin(p.id)} />
                       <button
                         type="button"
                         className="flex flex-1 flex-col p-5 text-left sm:p-6"
@@ -1060,7 +1408,7 @@ export function App() {
       {/* Footer: one static bar under every view - identity and version,
           the project's public home and guides, and the local-data
           promise. Theme tokens keep it correct in light and dark. */}
-      <footer className="border-t border-[var(--border)] px-4 py-4 sm:px-6 lg:px-8">
+      <footer className="border-t border-[var(--border)] px-4 py-4 sm:px-6 lg:hidden">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--dim)]">
           <span className="flex items-center gap-1.5">
             <img src="/favicon.svg" alt="" width={16} height={16} className="h-4 w-4 shrink-0" />
@@ -1096,6 +1444,7 @@ export function App() {
           <span className="ml-auto">Data stays on this device</span>
         </div>
       </footer>
+      </div>
     </div>
   );
 }
@@ -1179,6 +1528,80 @@ function ActionPriorityBadge({ priority }: { priority: string }) {
   );
 }
 
+function StatCard({
+  label,
+  value,
+  sub,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  danger?: boolean;
+}) {
+  return (
+    <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--card-shadow)]">
+      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--dim)]">
+        {label}
+      </p>
+      <p className="tnum mt-1.5 font-display text-[28px] font-extrabold leading-none text-[var(--text)]">
+        {value}
+      </p>
+      <p className={`mt-1.5 text-xs ${danger ? "font-semibold text-[var(--danger)]" : "text-[var(--dim)]"}`}>
+        {sub}
+      </p>
+    </div>
+  );
+}
+
+// The pin toggle riding a card's top-right corner. A sibling of the
+// card's open button (never nested inside it), so pinning never opens
+// the project.
+function PinBadge({
+  name,
+  pinned,
+  onToggle,
+}: {
+  name: string;
+  pinned: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pinned}
+      aria-label={pinned ? `Unpin ${name}` : `Pin ${name}`}
+      title={pinned ? "Unpin" : "Pin to the top"}
+      className={`absolute -right-2 -top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border shadow-sm transition ${
+        pinned
+          ? "border-[var(--buy-border)] bg-[var(--buy-bg)] text-[var(--buy)]"
+          : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)] hover:text-[var(--text)]"
+      }`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      <Pin size={14} fill={pinned ? "currentColor" : "none"} aria-hidden="true" />
+    </button>
+  );
+}
+
+function timeAgo(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - then) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months}mo ago`;
+  return `${Math.floor(months / 12)}y ago`;
+}
+
 // The Compact home view: a scanning shelf. Each card carries only the
 // essentials - name, the two status chips, one progress row, the
 // category / priority / target pills, the current stage and the next
@@ -1188,19 +1611,24 @@ function ActionPriorityBadge({ priority }: { priority: string }) {
 function CompactProjectGrid({
   projects,
   onOpenProject,
+  pinnedIds,
+  onTogglePin,
 }: {
   projects: ProjectSummary[];
   onOpenProject: (id: number) => void;
+  pinnedIds: number[];
+  onTogglePin: (id: number) => void;
 }) {
   return (
     <div className="grid items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {projects.map((p) => (
         <article
           key={p.id}
-          className="flex flex-col overflow-hidden rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
+          className="relative flex flex-col rounded-[18px] border border-[var(--card-border)] bg-[var(--card-bg)] shadow-[var(--card-shadow)] transition-shadow duration-200 hover:shadow-[var(--card-shadow-hover)]"
         >
+          <PinBadge name={p.name} pinned={pinnedIds.includes(p.id)} onToggle={() => onTogglePin(p.id)} />
           <button type="button" className="flex flex-1 flex-col p-4 text-left" onClick={() => onOpenProject(p.id)}>
-            <span className="block truncate font-display text-[15px] font-extrabold leading-snug tracking-tight text-[var(--card-text)]" title={p.name}>
+            <span className="block truncate pr-5 font-display text-[15px] font-extrabold leading-snug tracking-tight text-[var(--card-text)]" title={p.name}>
               {p.name}
             </span>
             <span className="mt-2 flex items-center gap-1.5">
@@ -1286,6 +1714,17 @@ function CompactProjectGrid({
                 {p.nextAction}
               </span>
             )}
+            <span className="mt-auto block pt-3">
+              <span className="flex items-center justify-between gap-2 border-t border-[var(--card-border)] pt-2.5 text-[11px] text-[var(--card-dim)]">
+                <span>Updated {timeAgo(p.updatedAt)}</span>
+                {p.buyNowCount > 0 && (
+                  <span className="tnum shrink-0">
+                    <span className="font-bold text-[var(--card-blue)]">● Buy now</span>{" "}
+                    {money(p.buyNowRemaining)}
+                  </span>
+                )}
+              </span>
+            </span>
           </button>
         </article>
       ))}
